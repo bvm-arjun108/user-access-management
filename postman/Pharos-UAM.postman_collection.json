@@ -533,7 +533,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Applied event\",()=>pm.expect(pm.response.json().processingStatus).to.eql(\"APPLIED\"));"
+                  "pm.test(\"Applied event\",()=>pm.expect(pm.response.json().processingStatus).to.eql(\"APPLIED\"));",
+                  "pm.test(\"No redundant processing timestamp\",()=>pm.expect(pm.response.json()).not.to.have.property(\"processedAt\"));"
                 ]
               }
             }

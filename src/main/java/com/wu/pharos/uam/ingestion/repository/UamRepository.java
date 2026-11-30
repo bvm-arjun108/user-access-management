@@ -1,189 +1,289 @@
 package com.wu.pharos.uam.ingestion.repository;
 
 import com.wu.pharos.uam.common.error.ApiException;
-import com.wu.pharos.uam.common.jdbc.SqlResourceLoader;
 import com.wu.pharos.uam.ingestion.model.EmployeeEvent;
 import com.wu.pharos.uam.ingestion.service.EventValidator;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import com.wu.pharos.uam.persistence.entity.EmployeeEntity;
+import com.wu.pharos.uam.persistence.entity.EmployeeRoleAssignmentEntity;
+import com.wu.pharos.uam.persistence.entity.IpassEventEntity;
+import com.wu.pharos.uam.persistence.entity.IpassRoleEntity;
+import com.wu.pharos.uam.persistence.repository.EmployeeRepository;
+import com.wu.pharos.uam.persistence.repository.EmployeeRoleAssignmentRepository;
+import com.wu.pharos.uam.persistence.repository.IpassEventRepository;
+import com.wu.pharos.uam.persistence.repository.IpassRoleRepository;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
-import org.springframework.dao.DuplicateKeyException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
 public class UamRepository {
-  private final NamedParameterJdbcTemplate jdbc;
-  private final SqlResourceLoader sql;
+  private final EmployeeRepository employees;
+  private final IpassRoleRepository roles;
+  private final EmployeeRoleAssignmentRepository assignments;
+  private final IpassEventRepository events;
+  private final EntityManager entityManager;
   private final ObjectMapper mapper;
 
-  public UamRepository(NamedParameterJdbcTemplate jdbc, SqlResourceLoader sql, ObjectMapper mapper) {
-    this.jdbc = jdbc;
-    this.sql = sql;
+  public UamRepository(EmployeeRepository employees, IpassRoleRepository roles, EmployeeRoleAssignmentRepository assignments,
+      IpassEventRepository events, EntityManager entityManager, ObjectMapper mapper) {
+    this.employees = employees;
+    this.roles = roles;
+    this.assignments = assignments;
+    this.events = events;
+    this.entityManager = entityManager;
     this.mapper = mapper;
   }
 
-  public record EventRow(UUID id, String status, Instant processedAt, boolean payloadMatches) {}
-
-  private MapSqlParameterSource params(EmployeeEvent e) {
-    return new MapSqlParameterSource()
-      .addValue("id", e.eventId())
-      .addValue("type", e.eventType().name())
-      .addValue("employee", e.employeeId())
-      .addValue("occurred", OffsetDateTime.ofInstant(e.eventEffectiveAt(), java.time.ZoneOffset.UTC))
-      .addValue("payload", e.payload().toString())
-      .addValue("oktaAccount", optionalAccountId(e));
-  }
-
-  private String optionalAccountId(EmployeeEvent e) {
-    JsonNode value = e.user().get("oktaAccountId");
-    return value != null && value.isString() ? value.asString() : null;
-  }
-
-  public void receive(EmployeeEvent e) {
-    jdbc.update(sql.load("event/insert-receipt"), params(e));
-  }
-
-  public EventRow event(EmployeeEvent e, boolean lock) {
-    return jdbc.queryForObject(sql.load(lock ? "event/find-locked" : "event/find"), params(e), this::row);
-  }
-
-  private EventRow row(ResultSet rs, int i) throws SQLException {
-    OffsetDateTime time = rs.getObject("processed_at", OffsetDateTime.class);
-    return new EventRow(rs.getObject("event_id", UUID.class), rs.getString("processing_status"), time == null ? null : time.toInstant(),
-        rs.getBoolean("payload_matches"));
-  }
-
-  public void lockEmployee(String employee) {
-    jdbc.query(sql.load("event/employee-lock"), Map.of("employee", employee), (rs, i) -> true);
-  }
-
-  public String status(String employee) {
-    return jdbc
-      .query(sql.load("employee/status"), Map.of("employee", employee), (rs, i) -> rs.getString(1))
-      .stream()
-      .findFirst()
-      .orElse(null);
-  }
-
-  public void saveProfile(EmployeeEvent e) {
-    JsonNode u = e.user();
-    Map<String, Object> p = new LinkedHashMap<>();
-    String[][] fields = {{"employeeId", "employee_id"}, {"oktaAccountId", "okta_account_id"}, {"sourceSystem", "source_system"},
-        {"firstName", "first_name"}, {"middleName", "middle_name"}, {"lastName", "last_name"}, {"email", "email"},
-        {"employmentStatus", "employment_status"}, {"employeeClass", "employee_class"}, {"supplier", "supplier"},
-        {"companyName", "company_name"}, {"country", "country"},
-        {"businessUnit", "business_unit"}, {"city", "city"}};
-    for (String[] field : fields) {
-      p.put(field[1], !u.hasNonNull(field[0]) ? null : u.get(field[0]).asString());
-    }
-    p.put("hire_date", EventValidator.date(u, "hireDate"));
-    p.put("termination_date", null);
-    p.put("employee_last_synced_at", OffsetDateTime.ofInstant(EventValidator.timestamp(u, "employeeLastSyncedAt"), java.time.ZoneOffset.UTC));
-    JsonNode m = u.get("manager");
-    String[][] manager = {{"employeeId", "manager_employee_id"}, {"firstName", "manager_first_name"},
-        {"middleName", "manager_middle_name"}, {"lastName", "manager_last_name"}};
-    for (String[] field : manager) {
-      p.put(field[1], m.get(field[0]).isNull() ? null : m.get(field[0]).asString());
-    }
-    JsonNode job = u.get("jobDetails");
-    String[][] jobFields = {{"department", "department"}, {"jobCode", "job_code"}, {"jobTitle", "job_title"},
-        {"jobFamilyGroup", "job_family_group"}, {"jobFamily", "job_family"}};
-    for (String[] field : jobFields) {
-      p.put(field[1], job.get(field[0]).isNull() ? null : job.get(field[0]).asString());
-    }
-    try {
-      if (jdbc.update(sql.load("employee/upsert"), p) == 0) {
-        throw ApiException.conflict("ACCOUNT_IDENTITY_CONFLICT", "Employee is already linked to a different Okta account");
-      }
-    } catch (DuplicateKeyException conflict) {
-      throw ApiException.conflict("ACCOUNT_IDENTITY_CONFLICT", "Okta account is already linked to another employee");
-    }
-  }
-
-  public void terminate(EmployeeEvent e) {
-    JsonNode d = e.user().get("terminationDate");
-    jdbc.update(sql.load("employee/terminate"),
-        new MapSqlParameterSource("employee", e.employeeId())
-          .addValue("date", d == null || d.isNull() ? null : EventValidator.date(e.user(), "terminationDate")));
-  }
+  public record EventRow(String status, boolean payloadMatches) {}
 
   public record RoleRow(UUID id) {}
 
-  public RoleRow upsertRole(JsonNode r, EmployeeEvent e) {
-    var p = new MapSqlParameterSource()
-      .addValue("entitlement", r.get("entitlementValue").asString())
-      .addValue("entitlementType", r.get("entitlementType").asString())
-      .addValue("name", r.get("roleName").asString())
-      .addValue("displayName", r.get("displayName").asString())
-      .addValue("description", r.get("roleDescription").asString())
-      .addValue("pharos", r.get("isPharosGroup").asBoolean())
-      .addValue("requestable", r.get("isAvailableForRequest").asBoolean())
-      .addValue("privileged", r.get("isPrivileged").asBoolean());
-    List<RoleRow> result = jdbc.query(sql.load("role/upsert"), p, (rs, i) -> new RoleRow(rs.getObject("role_id", UUID.class)));
-    if (result.isEmpty()) {
-      throw ApiException.conflict("ROLE_IDENTITY_CONFLICT", "Existing entitlement has a different roleName; review the role definition");
-    }
-    return result.getFirst();
+  public void receive(EmployeeEvent event) {
+    events.receive(event.eventId(), event.eventType().name(), event.employeeId(), text(event.user(), "oktaAccountId"),
+        event.eventEffectiveAt(), event.payload().toString());
   }
 
-  public void retainOrCreateAssignment(EmployeeEvent e, UUID role, JsonNode source) {
-    Instant assigned = EventValidator.timestamp(source, "assignedAt").truncatedTo(ChronoUnit.MICROS);
-    List<Instant> existing = jdbc.query(sql.load("assignment/current"), Map.of("employee", e.employeeId(), "role", role), (rs, i) -> rs
-      .getObject(1, OffsetDateTime.class)
-      .toInstant());
-    if (!existing.isEmpty()) {
-      if (!existing.getFirst().equals(assigned)) {
+  public EventRow event(EmployeeEvent event, boolean lock) {
+    IpassEventEntity receipt =
+        (lock ? events.findLocked(event.eventId()) : events.findById(event.eventId())).orElseThrow(UamRepository::notFound);
+    return new EventRow(receipt.getProcessingStatus(), events.payloadMatches(event.eventId(), event.payload().toString()));
+  }
+
+  public void lockEmployee(String employeeId) {
+    lock("employee:" + employeeId);
+  }
+
+  // Transaction-scoped locks also protect first-time inserts, where no row exists to lock yet.
+  private void lock(String key) {
+    entityManager
+      .createNativeQuery("SELECT true FROM pg_advisory_xact_lock(hashtextextended(:key, 0))")
+      .setParameter("key", key)
+      .getSingleResult();
+  }
+
+  public String status(String employeeId) {
+    return employees.findById(employeeId).map(EmployeeEntity::getEmploymentStatus).orElse(null);
+  }
+
+  public void saveProfile(EmployeeEvent event) {
+    JsonNode user = event.user();
+    String account = text(user, "oktaAccountId");
+    lock("account:" + account);
+    EmployeeEntity employee = employees.findById(event.employeeId()).orElseGet(EmployeeEntity::new);
+    if (employee.getOktaAccountId() != null && !employee.getOktaAccountId().equals(account)) {
+      throw ApiException.conflict("ACCOUNT_IDENTITY_CONFLICT", "Employee is already linked to a different Okta account");
+    }
+    if (employees.existsByOktaAccountIdAndEmployeeIdNot(account, event.employeeId())) {
+      throw ApiException.conflict("ACCOUNT_IDENTITY_CONFLICT", "Okta account is already linked to another employee");
+    }
+    employee.setEmployeeId(event.employeeId());
+    employee.setOktaAccountId(text(user, "oktaAccountId"));
+    employee.setSourceSystem(text(user, "sourceSystem"));
+    employee.setFirstName(text(user, "firstName"));
+    employee.setMiddleName(text(user, "middleName"));
+    employee.setLastName(text(user, "lastName"));
+    employee.setEmail(text(user, "email"));
+    employee.setEmploymentStatus(text(user, "employmentStatus"));
+    employee.setEmployeeClass(text(user, "employeeClass"));
+    employee.setSupplier(text(user, "supplier"));
+    employee.setCompanyName(text(user, "companyName"));
+    employee.setCountry(text(user, "country"));
+    employee.setBusinessUnit(text(user, "businessUnit"));
+    employee.setCity(text(user, "city"));
+    employee.setHireDate(EventValidator.date(user, "hireDate"));
+    employee.setTerminationDate(null);
+    employee.setEmployeeLastSyncedAt(EventValidator.timestamp(user, "employeeLastSyncedAt"));
+    JsonNode manager = user.get("manager");
+    employee.setManagerEmployeeId(text(manager, "employeeId"));
+    employee.setManagerFirstName(text(manager, "firstName"));
+    employee.setManagerMiddleName(text(manager, "middleName"));
+    employee.setManagerLastName(text(manager, "lastName"));
+    JsonNode job = user.get("jobDetails");
+    employee.setDepartment(text(job, "department"));
+    employee.setJobCode(text(job, "jobCode"));
+    employee.setJobTitle(text(job, "jobTitle"));
+    employee.setJobFamilyGroup(text(job, "jobFamilyGroup"));
+    employee.setJobFamily(text(job, "jobFamily"));
+    if (entityManager.contains(employee)) {
+      return;
+    }
+    entityManager.persist(employee);
+  }
+
+  public void terminate(EmployeeEvent event) {
+    EmployeeEntity employee = employees.findById(event.employeeId()).orElseGet(EmployeeEntity::new);
+    employee.setEmployeeId(event.employeeId());
+    employee.setEmploymentStatus("TERMINATED");
+    if (event.user().hasNonNull("terminationDate")) {
+      employee.setTerminationDate(EventValidator.date(event.user(), "terminationDate"));
+    }
+    if (!entityManager.contains(employee)) {
+      entityManager.persist(employee);
+    }
+  }
+
+  public RoleRow upsertRole(JsonNode source) {
+    String entitlement = text(source, "entitlementValue");
+    lock("role:" + entitlement);
+    IpassRoleEntity role = roles.findByEntitlementValue(entitlement).orElseGet(IpassRoleEntity::new);
+    if (role.getRoleId() != null && !role.getRoleName().equals(text(source, "roleName"))) {
+      throw ApiException.conflict("ROLE_IDENTITY_CONFLICT", "Existing entitlement has a different roleName; review the role definition");
+    }
+    role.setEntitlementValue(text(source, "entitlementValue"));
+    role.setEntitlementType(text(source, "entitlementType"));
+    role.setRoleName(text(source, "roleName"));
+    role.setDisplayName(text(source, "displayName"));
+    role.setRoleDescription(text(source, "roleDescription"));
+    role.setIsPharosGroup(source.get("isPharosGroup").asBoolean());
+    role.setIsAvailableForRequest(source.get("isAvailableForRequest").asBoolean());
+    role.setIsPrivileged(source.get("isPrivileged").asBoolean());
+    return new RoleRow(roles.save(role).getRoleId());
+  }
+
+  public void retainOrCreateAssignment(EmployeeEvent event, UUID roleId, JsonNode source) {
+    Instant assignedAt = EventValidator.timestamp(source, "assignedAt").truncatedTo(ChronoUnit.MICROS);
+    Optional<EmployeeRoleAssignmentEntity> current =
+        assignments.findByEmployeeEmployeeIdAndRoleRoleIdAndRemovedAtIsNull(event.employeeId(), roleId);
+    if (current.isPresent()) {
+      if (!current.get().getAssignedAt().equals(assignedAt)) {
         throw ApiException.rule("assignedAt must remain unchanged for a current assignment");
       }
       return;
     }
-    jdbc.update(sql.load("assignment/create"),
-        new MapSqlParameterSource("employee", e.employeeId())
-          .addValue("role", role)
-          .addValue("assigned", OffsetDateTime.ofInstant(assigned, java.time.ZoneOffset.UTC))
-          .addValue("event", e.eventId()));
+    EmployeeRoleAssignmentEntity assignment = new EmployeeRoleAssignmentEntity();
+    assignment.setEmployee(employees.getReferenceById(event.employeeId()));
+    assignment.setRole(roles.getReferenceById(roleId));
+    assignment.setAssignedAt(assignedAt);
+    assignment.setAssignmentEvent(events.getReferenceById(event.eventId()));
+    assignments.save(assignment);
   }
 
-  public void reconcile(EmployeeEvent e) {
-    jdbc.update(sql.load("assignment/reconcile"),
-        Map.of("employee", e.employeeId(), "event", e.eventId(), "roles", e.user().get("iPassRoles").toString()));
+  public void reconcile(EmployeeEvent event) {
+    Set<String> retained = new HashSet<>();
+    event
+      .user()
+      .get("iPassRoles")
+      .forEach(role -> retained.add(text(role, "entitlementValue")));
+    for (EmployeeRoleAssignmentEntity assignment :
+        assignments.findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(event.employeeId())) {
+      if (!retained.contains(assignment.getRole().getEntitlementValue())) {
+        close(assignment, event);
+      }
+    }
   }
 
-  public void terminateAssignments(EmployeeEvent e) {
-    jdbc.update(sql.load("assignment/terminate"), Map.of("employee", e.employeeId(), "event", e.eventId()));
+  public void terminateAssignments(EmployeeEvent event) {
+    assignments
+      .findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(event.employeeId())
+      .forEach(assignment -> close(assignment, event));
   }
 
-  public void applied(EmployeeEvent e) {
-    jdbc.update(sql.load("event/apply"), Map.of("id", e.eventId()));
+  private void close(EmployeeRoleAssignmentEntity assignment, EmployeeEvent event) {
+    assignment.setRemovedAt(Instant.now());
+    assignment.setRemovalEvent(events.getReferenceById(event.eventId()));
   }
 
-  public void failed(EmployeeEvent e, String code, String message) {
-    jdbc.update(sql.load("event/fail"), Map.of("id", e.eventId(), "code", code, "message", message));
+  public void applied(EmployeeEvent event) {
+    IpassEventEntity receipt = events.findById(event.eventId()).orElseThrow(UamRepository::notFound);
+    receipt.setProcessingStatus("APPLIED");
+    receipt.setErrorCode(null);
+    receipt.setErrorMessage(null);
   }
 
-  public JsonNode employee(String employee, boolean includeHistory) {
-    return read("read/employee", Map.of("employee", employee, "includeHistory", includeHistory));
+  public void failed(EmployeeEvent event, String code, String message) {
+    IpassEventEntity receipt = events.findLocked(event.eventId()).orElseThrow(UamRepository::notFound);
+    if (!"APPLIED".equals(receipt.getProcessingStatus())) {
+      receipt.setProcessingStatus("FAILED");
+      receipt.setErrorCode(code);
+      receipt.setErrorMessage(message);
+    }
+  }
+
+  public JsonNode employee(String employeeId, boolean includeHistory) {
+    EmployeeEntity employee = employees.findById(employeeId).orElseThrow(UamRepository::notFound);
+    List<EmployeeRoleAssignmentEntity> found = includeHistory
+        ? assignments.findByEmployeeEmployeeIdOrderByAssignmentId(employeeId)
+        : assignments.findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(employeeId);
+    Map<String, Object> profile = new LinkedHashMap<>();
+    profile.put("employee_id", employee.getEmployeeId());
+    profile.put("okta_account_id", employee.getOktaAccountId());
+    profile.put("source_system", employee.getSourceSystem());
+    profile.put("first_name", employee.getFirstName());
+    profile.put("middle_name", employee.getMiddleName());
+    profile.put("last_name", employee.getLastName());
+    profile.put("email", employee.getEmail());
+    profile.put("employment_status", employee.getEmploymentStatus());
+    profile.put("hire_date", employee.getHireDate());
+    profile.put("termination_date", employee.getTerminationDate());
+    profile.put("employee_class", employee.getEmployeeClass());
+    profile.put("company_name", employee.getCompanyName());
+    profile.put("country", employee.getCountry());
+    profile.put("business_unit", employee.getBusinessUnit());
+    profile.put("city", employee.getCity());
+    profile.put("manager_employee_id", employee.getManagerEmployeeId());
+    profile.put("manager_first_name", employee.getManagerFirstName());
+    profile.put("manager_middle_name", employee.getManagerMiddleName());
+    profile.put("manager_last_name", employee.getManagerLastName());
+    profile.put("supplier", employee.getSupplier());
+    profile.put("department", employee.getDepartment());
+    profile.put("job_code", employee.getJobCode());
+    profile.put("job_title", employee.getJobTitle());
+    profile.put("job_family_group", employee.getJobFamilyGroup());
+    profile.put("job_family", employee.getJobFamily());
+    profile.put("employee_last_synced_at", employee.getEmployeeLastSyncedAt());
+    profile.put("created_at", employee.getCreatedAt());
+    profile.put("updated_at", employee.getUpdatedAt());
+    List<Map<String, Object>> views = found.stream().map(assignment -> {
+      IpassRoleEntity role = assignment.getRole();
+      Map<String, Object> view = new LinkedHashMap<>();
+      view.put("assignmentId", assignment.getAssignmentId());
+      view.put("entitlementValue", role.getEntitlementValue());
+      view.put("entitlementType", role.getEntitlementType());
+      view.put("roleName", role.getRoleName());
+      view.put("displayName", role.getDisplayName());
+      view.put("roleDescription", role.getRoleDescription());
+      view.put("isPharosGroup", role.getIsPharosGroup());
+      view.put("isAvailableForRequest", role.getIsAvailableForRequest());
+      view.put("isPrivileged", role.getIsPrivileged());
+      view.put("assignedAt", assignment.getAssignedAt());
+      view.put("removedAt", assignment.getRemovedAt());
+      view.put("assignmentStatus", assignment.getRemovedAt() == null ? "PROVISIONED" : "REMOVED");
+      return view;
+    }).toList();
+    return mapper.valueToTree(Map.of("employee", profile, "assignments", views));
   }
 
   public JsonNode event(UUID id) {
-    return read("read/event", Map.of("id", id));
+    IpassEventEntity receipt = events.findById(id).orElseThrow(UamRepository::notFound);
+    Map<String, Object> view = new LinkedHashMap<>();
+    view.put("eventId", receipt.getEventId());
+    view.put("eventType", receipt.getEventType());
+    view.put("employeeId", receipt.getEmployeeId());
+    view.put("oktaAccountId", receipt.getOktaAccountId());
+    view.put("eventEffectiveAt", receipt.getEventEffectiveAt());
+    view.put("receivedAt", receipt.getReceivedAt());
+    view.put("processingStatus", receipt.getProcessingStatus());
+    view.put("errorCode", receipt.getErrorCode());
+    view.put("errorMessage", receipt.getErrorMessage());
+    return mapper.valueToTree(view);
   }
 
-  private JsonNode read(String query, Map<String, ?> p) {
-    return jdbc
-      .query(sql.load(query), p, (rs, i) -> mapper.readTree(rs.getString("data")))
-      .stream()
-      .findFirst()
-      .orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "NOT_FOUND", "Record not found"));
+  private static String text(JsonNode node, String name) {
+    return node.hasNonNull(name) ? node.get(name).asString() : null;
+  }
+
+  private static ApiException notFound() {
+    return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Record not found");
   }
 }

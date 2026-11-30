@@ -387,6 +387,7 @@ class EmployeeLifecycleIT {
     assertThat(response.statusCode()).isEqualTo(200);
     JsonNode body = mapper.readTree(response.body());
     assertThat(body.get("processingStatus").asString()).isEqualTo("APPLIED");
+    assertThat(body.has("processedAt")).isFalse();
     assertThat(body.has("warnings")).isFalse();
     assertThat(response.body()).doesNotContain("ROLE_MAPPING_PENDING");
   }
@@ -403,6 +404,7 @@ class EmployeeLifecycleIT {
     var before = jdbc.queryForObject(times, (rs, row) -> java.util.List.of(rs.getTimestamp(1).toInstant(), rs.getTimestamp(2).toInstant()));
     ObjectNode update = next("USER_UPDATED");
     ((ObjectNode) update.get("user")).put("city", "New York");
+    ((ObjectNode) update.get("user").get("iPassRoles").get(0)).put("displayName", "Updated KYC Analyst");
     assertThat(post(update).status()).isEqualTo(200);
     var after = jdbc.queryForObject(times, (rs, row) -> java.util.List.of(rs.getTimestamp(1).toInstant(), rs.getTimestamp(2).toInstant()));
     for (int j = 0; j < 2; j++) {
@@ -473,5 +475,68 @@ class EmployeeLifecycleIT {
     assertThat(post(termination()).status()).isEqualTo(200);
     assertThat(jdbc.queryForObject("SELECT okta_account_id FROM pharos_uam.employee", String.class)).isNull();
     assertThat(jdbc.queryForObject("SELECT employment_status FROM pharos_uam.employee", String.class)).isEqualTo("TERMINATED");
+  }
+
+  @Test
+  void concurrentEmployeesShareOneRoleCatalog() throws Exception {
+    ObjectNode other = next("USER_PROVISIONED");
+    ((ObjectNode) other.get("user")).put("employeeId", "OTHER").put("oktaAccountId", "00u-other");
+    var start = new java.util.concurrent.CountDownLatch(1);
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var first = executor.submit(() -> {
+        start.await();
+        return post(initial);
+      });
+      var second = executor.submit(() -> {
+        start.await();
+        return post(other);
+      });
+      start.countDown();
+      assertThat(first.get(15, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(200);
+      assertThat(second.get(15, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(200);
+    }
+    assertThat(active()).isEqualTo(6);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.ipass_role", Long.class)).isEqualTo(3);
+  }
+
+  @Test
+  void concurrentEmployeesCannotClaimTheSameOktaId() throws Exception {
+    ObjectNode other = next("USER_PROVISIONED");
+    ((ObjectNode) other.get("user")).put("employeeId", "OTHER");
+    var start = new java.util.concurrent.CountDownLatch(1);
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var first = executor.submit(() -> {
+        start.await();
+        return post(initial);
+      });
+      var second = executor.submit(() -> {
+        start.await();
+        return post(other);
+      });
+      start.countDown();
+      assertThat(List.of(first.get(15, java.util.concurrent.TimeUnit.SECONDS).status(),
+          second.get(15, java.util.concurrent.TimeUnit.SECONDS).status()))
+        .containsExactlyInAnyOrder(200, 400);
+    }
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee", Long.class)).isEqualTo(1);
+    assertThat(active()).isEqualTo(3);
+  }
+
+  @Test
+  void unchangedSnapshotsPreserveTimestampsAndEventRetriesPreserveReceiptTime() throws Exception {
+    assertThat(post(initial).status()).isEqualTo(200);
+    String query =
+        "SELECT e.created_at AS employee_created,e.updated_at AS employee_updated,r.created_at AS role_created,r.updated_at AS role_updated FROM pharos_uam.employee e "
+        + "CROSS JOIN pharos_uam.ipass_role r WHERE r.entitlement_value='00g8n4q2r6T9vWxYz0h7'";
+    var before = jdbc.queryForMap(query);
+    UUID eventId = UUID.fromString(initial.get("eventId").asString());
+    var receivedAt =
+        jdbc.queryForObject("SELECT received_at FROM pharos_uam.ipass_event WHERE event_id=?", java.sql.Timestamp.class, eventId);
+    assertThat(post(next("USER_UPDATED")).status()).isEqualTo(200);
+    assertThat(jdbc.queryForMap(query)).isEqualTo(before);
+    assertThat(post(initial).status()).isEqualTo(200);
+    assertThat(jdbc.queryForMap(query)).isEqualTo(before);
+    assertThat(jdbc.queryForObject("SELECT received_at FROM pharos_uam.ipass_event WHERE event_id=?", java.sql.Timestamp.class, eventId))
+      .isEqualTo(receivedAt);
   }
 }

@@ -74,19 +74,14 @@ CREATE TABLE pharos_uam.ipass_event (
     okta_account_id TEXT,
     event_effective_at         TIMESTAMPTZ NOT NULL,
     received_at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-    processed_at        TIMESTAMPTZ,
     processing_status   TEXT NOT NULL DEFAULT 'RECEIVED'
                             CHECK (processing_status IN ('RECEIVED', 'APPLIED', 'FAILED')),
     payload             JSONB NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
     error_code          TEXT,
     error_message       TEXT,
     CONSTRAINT ck_event_processing CHECK (
-        (processing_status = 'RECEIVED' AND processed_at IS NULL
-            AND error_code IS NULL AND error_message IS NULL)
-        OR (processing_status = 'APPLIED' AND processed_at IS NOT NULL
-            AND error_code IS NULL AND error_message IS NULL)
-        OR (processing_status = 'FAILED' AND processed_at IS NOT NULL
-            AND error_code IS NOT NULL AND error_message IS NOT NULL)
+        (processing_status IN ('RECEIVED', 'APPLIED') AND error_code IS NULL AND error_message IS NULL)
+        OR (processing_status = 'FAILED' AND error_code IS NOT NULL AND error_message IS NOT NULL)
     )
 );
 
@@ -98,7 +93,6 @@ assignment_id       UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     removed_at          TIMESTAMPTZ,
     assignment_event_id    UUID NOT NULL REFERENCES pharos_uam.ipass_event(event_id) ON DELETE RESTRICT,
     removal_event_id    UUID REFERENCES pharos_uam.ipass_event(event_id) ON DELETE RESTRICT,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT fk_employee_role_employee FOREIGN KEY(employee_id)
         REFERENCES pharos_uam.employee(employee_id) ON DELETE RESTRICT,
     CONSTRAINT fk_employee_role_role FOREIGN KEY(role_id)

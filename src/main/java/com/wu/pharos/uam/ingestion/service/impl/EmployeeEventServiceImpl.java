@@ -82,7 +82,7 @@ public class EmployeeEventServiceImpl implements EmployeeEventService {
       event.user().get("iPassRoles").forEach(roles::add);
       roles.sort(java.util.Comparator.comparing(r -> r.get("entitlementValue").asString()));
       for (JsonNode role : roles) {
-        var storedRole = repository.upsertRole(role, event);
+        var storedRole = repository.upsertRole(role);
         repository.retainOrCreateAssignment(event, storedRole.id(), role);
       }
       repository.reconcile(event);
