@@ -13,22 +13,22 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "ipass_event", schema = "pharos_uam")
 public class IpassEventEntity {
   @Id
-  @Column(name = "event_id", nullable = false)
+  @Column(name = "event_id", nullable = false, updatable = false)
   private UUID eventId;
-  @Column(name = "event_type", nullable = false, columnDefinition = "text")
+  @Column(name = "event_type", nullable = false, columnDefinition = "text", updatable = false)
   private String eventType;
-  @Column(name = "employee_id", nullable = false, columnDefinition = "text")
+  @Column(name = "employee_id", nullable = false, columnDefinition = "text", updatable = false)
   private String employeeId;
-  @Column(name = "okta_account_id", nullable = true, columnDefinition = "text")
+  @Column(name = "okta_account_id", nullable = true, columnDefinition = "text", updatable = false)
   private String oktaAccountId;
-  @Column(name = "event_effective_at", nullable = false)
+  @Column(name = "event_effective_at", nullable = false, updatable = false)
   private Instant eventEffectiveAt;
-  @Column(name = "received_at", nullable = false)
+  @Column(name = "received_at", nullable = false, updatable = false)
   private Instant receivedAt;
   @Column(name = "processing_status", nullable = false, columnDefinition = "text")
   private String processingStatus;
   @JdbcTypeCode(SqlTypes.JSON)
-  @Column(name = "payload", nullable = false, columnDefinition = "jsonb")
+  @Column(name = "payload", nullable = false, columnDefinition = "jsonb", updatable = false)
   private String payload;
   @Column(name = "error_code", nullable = true, columnDefinition = "text")
   private String errorCode;

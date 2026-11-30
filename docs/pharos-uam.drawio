@@ -17,7 +17,7 @@
         <mxCell id="5" value="POSTGRESQL 16   •   pharos_uam" style="text;html=0;align=right;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=15;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="1">
           <mxGeometry x="1820" y="44" width="500" height="28" as="geometry" />
         </mxCell>
-        <mxCell id="6" value="4 TABLES    /    57 COLUMNS    /    4 FOREIGN KEYS" style="text;html=0;align=right;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="1">
+        <mxCell id="6" value="4 TABLES    /    58 COLUMNS    /    4 FOREIGN KEYS" style="text;html=0;align=right;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="1">
           <mxGeometry x="1680" y="83" width="640" height="28" as="geometry" />
         </mxCell>
         <mxCell id="7" value="" style="rounded=0;fillColor=#D7E0E8;strokeColor=none;" vertex="1" parent="1">
@@ -846,7 +846,7 @@
           <mxGeometry x="554.0" y="0" width="40" height="28" as="geometry" />
         </mxCell>
         <mxCell id="452" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=#D6EDDF;container=1;collapsible=0;" vertex="1" parent="1">
-          <mxGeometry x="880" y="260" width="640" height="288.0" as="geometry" />
+          <mxGeometry x="880" y="260" width="640" height="316.0" as="geometry" />
         </mxCell>
         <mxCell id="453" value="" style="rounded=0;fillColor=#226B56;strokeColor=none;" vertex="1" parent="452">
           <mxGeometry x="0" y="0" width="640.0" height="58" as="geometry" />
@@ -857,7 +857,7 @@
         <mxCell id="455" value="employee_role_assignment" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=18;fontColor=#FFFFFF;fontStyle=1;" vertex="1" parent="452">
           <mxGeometry x="58" y="7" width="564.0" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="456" value="Current &amp; historical assignment periods" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=11;fontColor=#E6EEF6;fontStyle=0;fillColor=none;strokeColor=none;" vertex="1" parent="452">
+        <mxCell id="456" value="Pharos-observed membership periods" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=11;fontColor=#E6EEF6;fontStyle=0;fillColor=none;strokeColor=none;" vertex="1" parent="452">
           <mxGeometry x="58" y="33" width="564.0" height="18" as="geometry" />
         </mxCell>
         <mxCell id="457" value="" style="rounded=0;fillColor=#EEF8F2;strokeColor=none;" vertex="1" parent="452">
@@ -930,7 +930,7 @@
           <mxGeometry x="594.0" y="0" width="40" height="28" as="geometry" />
         </mxCell>
         <mxCell id="492" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=none;" vertex="1" parent="452">
-          <mxGeometry x="0" y="176.0" width="640.0" height="28" as="geometry" />
+          <mxGeometry x="0" y="204.0" width="640.0" height="28" as="geometry" />
         </mxCell>
         <mxCell id="493" value="" style="rounded=0;fillColor=#ECF0F4;strokeColor=none;" vertex="1" parent="492">
           <mxGeometry x="0" y="27" width="640.0" height="1" as="geometry" />
@@ -938,7 +938,7 @@
         <mxCell id="494" value="" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=11;fontColor=#2D658A;fontStyle=1;" vertex="1" parent="492">
           <mxGeometry x="12" y="0" width="62" height="28" as="geometry" />
         </mxCell>
-        <mxCell id="495" value="assigned_at" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#243C52;fontStyle=0;" vertex="1" parent="492">
+        <mxCell id="495" value="first_observed_at" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#243C52;fontStyle=0;" vertex="1" parent="492">
           <mxGeometry x="78" y="0" width="408.0" height="28" as="geometry" />
         </mxCell>
         <mxCell id="496" value="timestamptz" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=13;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="492">
@@ -948,7 +948,7 @@
           <mxGeometry x="594.0" y="0" width="40" height="28" as="geometry" />
         </mxCell>
         <mxCell id="498" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=none;" vertex="1" parent="452">
-          <mxGeometry x="0" y="204.0" width="640.0" height="28" as="geometry" />
+          <mxGeometry x="0" y="232.0" width="640.0" height="28" as="geometry" />
         </mxCell>
         <mxCell id="499" value="" style="rounded=0;fillColor=#ECF0F4;strokeColor=none;" vertex="1" parent="498">
           <mxGeometry x="0" y="27" width="640.0" height="1" as="geometry" />
@@ -956,7 +956,7 @@
         <mxCell id="500" value="" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=11;fontColor=#2D658A;fontStyle=1;" vertex="1" parent="498">
           <mxGeometry x="12" y="0" width="62" height="28" as="geometry" />
         </mxCell>
-        <mxCell id="501" value="removed_at" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#243C52;fontStyle=0;" vertex="1" parent="498">
+        <mxCell id="501" value="removal_observed_at" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#243C52;fontStyle=0;" vertex="1" parent="498">
           <mxGeometry x="78" y="0" width="408.0" height="28" as="geometry" />
         </mxCell>
         <mxCell id="502" value="timestamptz" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=13;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="498">
@@ -966,7 +966,7 @@
           <mxGeometry x="594.0" y="0" width="40" height="28" as="geometry" />
         </mxCell>
         <mxCell id="504" value="" style="rounded=0;fillColor=#EEF8F2;strokeColor=none;" vertex="1" parent="452">
-          <mxGeometry x="0" y="232.0" width="640.0" height="28" as="geometry" />
+          <mxGeometry x="0" y="260.0" width="640.0" height="28" as="geometry" />
         </mxCell>
         <mxCell id="505" value="" style="rounded=0;fillColor=#ECF0F4;strokeColor=none;" vertex="1" parent="504">
           <mxGeometry x="0" y="27" width="640.0" height="1" as="geometry" />
@@ -984,7 +984,7 @@
           <mxGeometry x="594.0" y="0" width="40" height="28" as="geometry" />
         </mxCell>
         <mxCell id="510" value="" style="rounded=0;fillColor=#EEF8F2;strokeColor=none;" vertex="1" parent="452">
-          <mxGeometry x="0" y="260.0" width="640.0" height="28" as="geometry" />
+          <mxGeometry x="0" y="288.0" width="640.0" height="28" as="geometry" />
         </mxCell>
         <mxCell id="511" value="" style="rounded=0;fillColor=#ECF0F4;strokeColor=none;" vertex="1" parent="510">
           <mxGeometry x="0" y="27" width="640.0" height="1" as="geometry" />
@@ -1020,7 +1020,7 @@
         <mxCell id="526" value="assigned by" edge="1" parent="1" source="504" target="374" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;html=0;strokeColor=#1A8068;strokeWidth=2;startArrow=ERzeroToMany;startFill=0;endArrow=ERmandOne;endFill=0;fontFamily=Helvetica;fontSize=12;fontColor=#1A8068;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.25;entryPerimeter=0;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1600" y="506.0" />
+              <mxPoint x="1600" y="534.0" />
               <mxPoint x="1600" y="359.0" />
             </Array>
           </mxGeometry>
@@ -1028,7 +1028,7 @@
         <mxCell id="527" value="removed by" edge="1" parent="1" source="510" target="374" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=12;html=0;strokeColor=#AF772B;strokeWidth=2;startArrow=ERzeroToMany;startFill=0;endArrow=ERzeroToOne;endFill=0;fontFamily=Helvetica;fontSize=12;fontColor=#AF772B;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.75;entryPerimeter=0;">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1660" y="534.0" />
+              <mxPoint x="1660" y="562.0" />
               <mxPoint x="1660" y="373.0" />
             </Array>
           </mxGeometry>
@@ -1102,7 +1102,7 @@
         <mxCell id="555" value="Circle + bar: zero or one" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=13;fontColor=#52677C;fontStyle=0;" vertex="1" parent="1">
           <mxGeometry x="1720" y="1354" width="600" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="556" value="Current assignment: removed_at IS NULL." style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=13;fontColor=#52677C;fontStyle=0;" vertex="1" parent="1">
+        <mxCell id="556" value="Current assignment: removal_observed_at IS NULL." style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=13;fontColor=#52677C;fontStyle=0;" vertex="1" parent="1">
           <mxGeometry x="1720" y="1386" width="600" height="26" as="geometry" />
         </mxCell>
         <mxCell id="557" value="SOURCE OF TRUTH   ddl/01_create_schema.sql" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=11;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="1">
@@ -1338,6 +1338,24 @@
         </mxCell>
         <mxCell id="642" value="yes" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=12;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="637">
           <mxGeometry x="554.0" y="0" width="40" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="643" value="" style="rounded=0;fillColor=#FFFFFF;strokeColor=none;" vertex="1" parent="452">
+          <mxGeometry x="0" y="176.0" width="640.0" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="644" value="" style="rounded=0;fillColor=#ECF0F4;strokeColor=none;" vertex="1" parent="643">
+          <mxGeometry x="0" y="27" width="640.0" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="645" value="" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=11;fontColor=#2D658A;fontStyle=1;" vertex="1" parent="643">
+          <mxGeometry x="12" y="0" width="62" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="646" value="assigned_at" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=14;fontColor=#243C52;fontStyle=0;" vertex="1" parent="643">
+          <mxGeometry x="78" y="0" width="408.0" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="647" value="timestamptz" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=13;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="643">
+          <mxGeometry x="494.0" y="0" width="96" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="648" value="yes" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Helvetica;fontSize=12;fontColor=#6C8093;fontStyle=0;" vertex="1" parent="643">
+          <mxGeometry x="594.0" y="0" width="40" height="28" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

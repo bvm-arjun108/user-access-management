@@ -151,13 +151,15 @@ public class UamRepository {
     return new RoleRow(roles.save(role).getRoleId());
   }
 
-  public void retainOrCreateAssignment(EmployeeEvent event, UUID roleId, JsonNode source) {
-    Instant assignedAt = EventValidator.timestamp(source, "assignedAt").truncatedTo(ChronoUnit.MICROS);
+  public void retainOrCreateAssignment(EmployeeEvent event, UUID roleId, JsonNode source, Instant observedAt) {
     Optional<EmployeeRoleAssignmentEntity> current =
-        assignments.findByEmployeeEmployeeIdAndRoleRoleIdAndRemovedAtIsNull(event.employeeId(), roleId);
+        assignments.findByEmployeeEmployeeIdAndRoleRoleIdAndRemovalObservedAtIsNull(event.employeeId(), roleId);
+    Instant assignedAt =
+        source.hasNonNull("assignedAt") ? EventValidator.timestamp(source, "assignedAt").truncatedTo(ChronoUnit.MICROS) : null;
     if (current.isPresent()) {
-      if (!current.get().getAssignedAt().equals(assignedAt)) {
-        throw ApiException.rule("assignedAt must remain unchanged for a current assignment");
+      // A missing source date does not erase a previously supplied date.
+      if (assignedAt != null) {
+        current.get().setAssignedAt(assignedAt);
       }
       return;
     }
@@ -165,32 +167,33 @@ public class UamRepository {
     assignment.setEmployee(employees.getReferenceById(event.employeeId()));
     assignment.setRole(roles.getReferenceById(roleId));
     assignment.setAssignedAt(assignedAt);
+    assignment.setFirstObservedAt(observedAt);
     assignment.setAssignmentEvent(events.getReferenceById(event.eventId()));
     assignments.save(assignment);
   }
 
-  public void reconcile(EmployeeEvent event) {
+  public void reconcile(EmployeeEvent event, Instant observedAt) {
     Set<String> retained = new HashSet<>();
     event
       .user()
       .get("iPassRoles")
       .forEach(role -> retained.add(text(role, "entitlementValue")));
     for (EmployeeRoleAssignmentEntity assignment :
-        assignments.findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(event.employeeId())) {
+        assignments.findByEmployeeEmployeeIdAndRemovalObservedAtIsNullOrderByAssignmentId(event.employeeId())) {
       if (!retained.contains(assignment.getRole().getEntitlementValue())) {
-        close(assignment, event);
+        close(assignment, event, observedAt);
       }
     }
   }
 
-  public void terminateAssignments(EmployeeEvent event) {
+  public void terminateAssignments(EmployeeEvent event, Instant observedAt) {
     assignments
-      .findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(event.employeeId())
-      .forEach(assignment -> close(assignment, event));
+      .findByEmployeeEmployeeIdAndRemovalObservedAtIsNullOrderByAssignmentId(event.employeeId())
+      .forEach(assignment -> close(assignment, event, observedAt));
   }
 
-  private void close(EmployeeRoleAssignmentEntity assignment, EmployeeEvent event) {
-    assignment.setRemovedAt(Instant.now());
+  private void close(EmployeeRoleAssignmentEntity assignment, EmployeeEvent event, Instant observedAt) {
+    assignment.setRemovalObservedAt(observedAt);
     assignment.setRemovalEvent(events.getReferenceById(event.eventId()));
   }
 
@@ -214,7 +217,7 @@ public class UamRepository {
     EmployeeEntity employee = employees.findById(employeeId).orElseThrow(UamRepository::notFound);
     List<EmployeeRoleAssignmentEntity> found = includeHistory
         ? assignments.findByEmployeeEmployeeIdOrderByAssignmentId(employeeId)
-        : assignments.findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(employeeId);
+        : assignments.findByEmployeeEmployeeIdAndRemovalObservedAtIsNullOrderByAssignmentId(employeeId);
     Map<String, Object> profile = new LinkedHashMap<>();
     profile.put("employee_id", employee.getEmployeeId());
     profile.put("okta_account_id", employee.getOktaAccountId());
@@ -248,6 +251,8 @@ public class UamRepository {
       IpassRoleEntity role = assignment.getRole();
       Map<String, Object> view = new LinkedHashMap<>();
       view.put("assignmentId", assignment.getAssignmentId());
+      view.put("assignmentEventId", assignment.getAssignmentEvent().getEventId());
+      view.put("removalEventId", assignment.getRemovalEvent() == null ? null : assignment.getRemovalEvent().getEventId());
       view.put("entitlementValue", role.getEntitlementValue());
       view.put("entitlementType", role.getEntitlementType());
       view.put("roleName", role.getRoleName());
@@ -257,8 +262,9 @@ public class UamRepository {
       view.put("isAvailableForRequest", role.getIsAvailableForRequest());
       view.put("isPrivileged", role.getIsPrivileged());
       view.put("assignedAt", assignment.getAssignedAt());
-      view.put("removedAt", assignment.getRemovedAt());
-      view.put("assignmentStatus", assignment.getRemovedAt() == null ? "PROVISIONED" : "REMOVED");
+      view.put("firstObservedAt", assignment.getFirstObservedAt());
+      view.put("removalObservedAt", assignment.getRemovalObservedAt());
+      view.put("assignmentStatus", assignment.getRemovalObservedAt() == null ? "PROVISIONED" : "REMOVED");
       return view;
     }).toList();
     return mapper.valueToTree(Map.of("employee", profile, "assignments", views));
@@ -273,6 +279,7 @@ public class UamRepository {
     view.put("oktaAccountId", receipt.getOktaAccountId());
     view.put("eventEffectiveAt", receipt.getEventEffectiveAt());
     view.put("receivedAt", receipt.getReceivedAt());
+    view.put("payload", mapper.readTree(receipt.getPayload()));
     view.put("processingStatus", receipt.getProcessingStatus());
     view.put("errorCode", receipt.getErrorCode());
     view.put("errorMessage", receipt.getErrorMessage());

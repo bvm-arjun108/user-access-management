@@ -73,7 +73,7 @@ class EmployeeLifecycleIT {
   }
 
   private long active() {
-    return jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE removed_at IS NULL", Long.class);
+    return jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE removal_observed_at IS NULL", Long.class);
   }
 
   @Test
@@ -97,7 +97,6 @@ class EmployeeLifecycleIT {
     role.put("entitlementValue", "00g6k2p4s9X5yBcDe0h7");
     role.put("roleName", "APP_Pharos_Prod_GDD_Analyst");
     role.put("roleDescription", "GDD Analyst");
-    role.put("assignedAt", "2026-07-30T11:00:00Z");
     roles.add(role);
     add.put("eventEffectiveAt", "2026-07-30T11:00:00Z");
     assertThat(post(add).status()).isEqualTo(200);
@@ -156,7 +155,8 @@ class EmployeeLifecycleIT {
     assertThat(employee.get("employee").get("employment_status").asString()).isEqualTo("ACTIVE");
     assertThat(employee.get("employee").get("okta_account_id").asString()).isEqualTo(initial.get("user").get("oktaAccountId").asString());
     assertThat(employee.get("assignments").size()).isZero();
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE removed_at IS NOT NULL", Long.class))
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE removal_observed_at IS NOT NULL",
+        Long.class))
       .isEqualTo(3);
     var history = http.send(HttpRequest
           .newBuilder(URI.create("http://localhost:" + port + "/api/v1/employees/WU100482?includeHistory=true"))
@@ -167,13 +167,12 @@ class EmployeeLifecycleIT {
     assertThat(historicalAssignments.size()).isEqualTo(3);
     for (JsonNode assignment : historicalAssignments) {
       assertThat(assignment.get("assignmentStatus").asString()).isEqualTo("REMOVED");
-      assertThat(assignment.get("removedAt").isNull()).isFalse();
+      assertThat(assignment.get("removalObservedAt").isNull()).isFalse();
     }
     ObjectNode reassign = next("USER_UPDATED");
     reassign.put("eventEffectiveAt", "2026-08-12T12:00:00Z");
     ArrayNode roles = ((ObjectNode) reassign.get("user")).putArray("iPassRoles");
     ObjectNode role = (ObjectNode) initial.get("user").get("iPassRoles").get(0).deepCopy();
-    role.put("assignedAt", "2026-08-12T12:00:00Z");
     roles.add(role);
     assertThat(post(reassign).status()).isEqualTo(200);
     assertThat(active()).isEqualTo(1);
@@ -199,9 +198,6 @@ class EmployeeLifecycleIT {
     assertThat(post(next("USER_UPDATED")).status()).isEqualTo(400);
     ObjectNode restore = next("USER_PROVISIONED");
     restore.put("eventEffectiveAt", "2026-09-02T09:00:00Z");
-    for (JsonNode r : restore.get("user").get("iPassRoles")) {
-      ((ObjectNode) r).put("assignedAt", "2026-09-02T09:00:00Z");
-    }
     assertThat(post(restore).status()).isEqualTo(200);
     assertThat(jdbc.queryForObject("SELECT employment_status FROM pharos_uam.employee", String.class)).isEqualTo("ACTIVE");
     assertThat(jdbc.queryForObject("SELECT termination_date FROM pharos_uam.employee", java.sql.Date.class)).isNull();
@@ -265,9 +261,9 @@ class EmployeeLifecycleIT {
         + "role_description,is_pharos_group,is_available_for_request,is_privileged FROM pharos_uam.ipass_role LIMIT 1"))
       .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
     assertThatThrownBy(() -> jdbc.update(
-        "INSERT INTO pharos_uam.employee_role_assignment(employee_id,role_id,assigned_at,assignment_event_id) "
-        + "SELECT employee_id,role_id,assigned_at,assignment_event_id "
-        + "FROM pharos_uam.employee_role_assignment WHERE removed_at IS NULL LIMIT 1"))
+        "INSERT INTO pharos_uam.employee_role_assignment(employee_id,role_id,first_observed_at,assignment_event_id) "
+        + "SELECT employee_id,role_id,first_observed_at,assignment_event_id "
+        + "FROM pharos_uam.employee_role_assignment WHERE removal_observed_at IS NULL LIMIT 1"))
       .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
     assertThat(active()).isEqualTo(3);
   }
@@ -275,7 +271,7 @@ class EmployeeLifecycleIT {
   @Test
   void assignmentRequiresAnExistingEmployee() throws Exception {
     assertThat(post(initial).status()).isEqualTo(200);
-    assertThatThrownBy(() -> jdbc.update("INSERT INTO pharos_uam.employee_role_assignment(employee_id,role_id,assigned_at,assignment_event_id) "
+    assertThatThrownBy(() -> jdbc.update("INSERT INTO pharos_uam.employee_role_assignment(employee_id,role_id,first_observed_at,assignment_event_id) "
         + "SELECT ?,role_id,now(),? FROM pharos_uam.ipass_role LIMIT 1", "MISSING-EMPLOYEE",
         UUID.fromString(initial.get("eventId").asString())))
       .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
@@ -337,12 +333,9 @@ class EmployeeLifecycleIT {
     assertThat(active()).isEqualTo(3);
     ObjectNode restore = next("USER_PROVISIONED");
     restore.put("eventEffectiveAt", "2026-09-02T09:00:00Z");
-    for (JsonNode role : restore.get("user").get("iPassRoles")) {
-      ((ObjectNode) role).put("assignedAt", "2026-09-02T09:00:00Z");
-    }
     assertThat(post(restore).status()).isEqualTo(200);
     assertThat(active()).isEqualTo(6);
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE employee_id='OTHER' AND removed_at IS "
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE employee_id='OTHER' AND removal_observed_at IS "
         + "NULL", Long.class))
       .isEqualTo(3);
   }
@@ -440,7 +433,7 @@ class EmployeeLifecycleIT {
     assertThat(post(remove).status()).isEqualTo(200);
     assertThat(active()).isEqualTo(3);
     assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.ipass_role", Long.class)).isEqualTo(3);
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE employee_id='OTHER' AND removed_at IS "
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment WHERE employee_id='OTHER' AND removal_observed_at IS "
         + "NULL", Long.class))
       .isEqualTo(3);
   }
@@ -538,5 +531,114 @@ class EmployeeLifecycleIT {
     assertThat(jdbc.queryForMap(query)).isEqualTo(before);
     assertThat(jdbc.queryForObject("SELECT received_at FROM pharos_uam.ipass_event WHERE event_id=?", java.sql.Timestamp.class, eventId))
       .isEqualTo(receivedAt);
+  }
+
+  @Test
+  void snapshotAuditPreservesObservationPeriodsAndOriginalPayloads() throws Exception {
+    java.time.Instant started = java.time.Instant.now().minusMillis(1);
+    assertThat(post(initial).status()).isEqualTo(200);
+    UUID originalId = UUID.fromString(initial.get("eventId").asString());
+    String entitlement = initial.get("user").get("iPassRoles").get(0).get("entitlementValue").asString();
+    String periodSql =
+        "SELECT a.first_observed_at,a.assignment_event_id FROM pharos_uam.employee_role_assignment a "
+        + "JOIN pharos_uam.ipass_role r ON r.role_id=a.role_id WHERE r.entitlement_value=?";
+    var originalPeriod = jdbc.queryForMap(periodSql, entitlement);
+    java.time.Instant firstObserved = ((java.sql.Timestamp) originalPeriod.get("first_observed_at")).toInstant();
+    assertThat(firstObserved).isAfterOrEqualTo(started).isBeforeOrEqualTo(java.time.Instant.now());
+    assertThat(originalPeriod.get("assignment_event_id")).isEqualTo(originalId);
+    assertThat(jdbc.queryForObject("SELECT count(DISTINCT first_observed_at) FROM pharos_uam.employee_role_assignment", Long.class))
+      .isEqualTo(1);
+
+    ObjectNode update = next("USER_UPDATED");
+    ((ArrayNode) update.get("user").get("iPassRoles")).remove(1);
+    ((ObjectNode) update.get("user").get("iPassRoles").get(0)).put("roleDescription", "Revised role description");
+    assertThat(post(update).status()).isEqualTo(200);
+    assertThat(jdbc.queryForMap(periodSql, entitlement)).isEqualTo(originalPeriod);
+    UUID removalId = UUID.fromString(update.get("eventId").asString());
+    assertThat(jdbc.queryForObject("SELECT removal_event_id FROM pharos_uam.employee_role_assignment WHERE removal_observed_at IS NOT NULL",
+        UUID.class))
+      .isEqualTo(removalId);
+    var removed = jdbc.queryForObject("SELECT removal_observed_at FROM pharos_uam.employee_role_assignment WHERE removal_observed_at IS "
+        + "NOT NULL", java.sql.Timestamp.class);
+    assertThat(removed.toInstant()).isAfterOrEqualTo(firstObserved);
+
+    var audit = http.send(HttpRequest
+          .newBuilder(URI.create("http://localhost:" + port + "/api/v1/ipass/events/" + originalId))
+          .GET()
+          .build(), HttpResponse.BodyHandlers.ofString());
+    assertThat(audit.statusCode()).isEqualTo(200);
+    assertThat(mapper.readTree(audit.body()).get("payload")).isEqualTo(initial);
+    ObjectNode conflict = initial.deepCopy();
+    ((ObjectNode) conflict.get("user")).put("city", "Changed on conflicting retry");
+    assertThat(post(conflict).status()).isEqualTo(400);
+    assertThat(mapper.readTree(jdbc.queryForObject("SELECT payload::text FROM pharos_uam.ipass_event WHERE event_id=?", String.class,
+        originalId)))
+      .isEqualTo(initial);
+    assertThat(post(update).status()).isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT removal_observed_at FROM pharos_uam.employee_role_assignment WHERE removal_event_id=?",
+        java.sql.Timestamp.class, removalId))
+      .isEqualTo(removed);
+
+    var history = http.send(HttpRequest
+          .newBuilder(URI.create("http://localhost:" + port + "/api/v1/employees/WU100482?includeHistory=true"))
+          .GET()
+          .build(), HttpResponse.BodyHandlers.ofString());
+    JsonNode periods = mapper.readTree(history.body()).get("assignments");
+    assertThat(periods.size()).isEqualTo(3);
+    for (JsonNode period : periods) {
+      assertThat(period.get("assignmentEventId").asString()).isEqualTo(originalId.toString());
+      assertThat(period.has("firstObservedAt")).isTrue();
+      assertThat(java.time.Instant.parse(period.get("assignedAt").asString())).isEqualTo(java.time.Instant.parse("2026-07-11T14:00:00Z"));
+      if (period.get("assignmentStatus").asString().equals("REMOVED")) {
+        assertThat(period.get("removalEventId").asString()).isEqualTo(removalId.toString());
+        assertThat(period.get("removalObservedAt").isNull()).isFalse();
+      } else {
+        assertThat(period.get("removalEventId").isNull()).isTrue();
+      }
+    }
+  }
+
+  @Test
+  void sourceAssignmentDateCanBeEnrichedAndCorrectedWithoutLosingObservationHistory() throws Exception {
+    ObjectNode firstRole = (ObjectNode) initial.get("user").get("iPassRoles").get(0);
+    firstRole.remove("assignedAt");
+    assertThat(post(initial).status()).isEqualTo(200);
+    String periodSql =
+        "SELECT a.assigned_at,a.first_observed_at,a.assignment_event_id FROM pharos_uam.employee_role_assignment a "
+        + "JOIN pharos_uam.ipass_role r ON r.role_id=a.role_id WHERE r.entitlement_value=? AND a.removal_observed_at IS NULL";
+    String entitlement = firstRole.get("entitlementValue").asString();
+    var original = jdbc.queryForMap(periodSql, entitlement);
+    assertThat(original.get("assigned_at")).isNull();
+    ObjectNode enriched = next("USER_UPDATED");
+    ((ObjectNode) enriched.get("user").get("iPassRoles").get(0)).put("assignedAt", "2026-07-11T14:00:00Z");
+    assertThat(post(enriched).status()).isEqualTo(200);
+    var known = jdbc.queryForMap(periodSql, entitlement);
+    assertThat(((java.sql.Timestamp) known.get("assigned_at")).toInstant()).isEqualTo(java.time.Instant.parse("2026-07-11T14:00:00Z"));
+    assertThat(known.get("first_observed_at")).isEqualTo(original.get("first_observed_at"));
+    assertThat(known.get("assignment_event_id")).isEqualTo(original.get("assignment_event_id"));
+    ObjectNode missing = next("USER_UPDATED");
+    assertThat(post(missing).status()).isEqualTo(200);
+    assertThat(jdbc.queryForMap(periodSql, entitlement)).isEqualTo(known);
+    ObjectNode nulled = next("USER_UPDATED");
+    ((ObjectNode) nulled.get("user").get("iPassRoles").get(0)).putNull("assignedAt");
+    assertThat(post(nulled).status()).isEqualTo(200);
+    assertThat(jdbc.queryForMap(periodSql, entitlement)).isEqualTo(known);
+    ObjectNode correction = next("USER_UPDATED");
+    ((ObjectNode) correction.get("user").get("iPassRoles").get(0)).put("assignedAt", "2026-07-10T10:00:00Z");
+    assertThat(post(correction).status()).isEqualTo(200);
+    var corrected = jdbc.queryForMap(periodSql, entitlement);
+    assertThat(((java.sql.Timestamp) corrected.get("assigned_at")).toInstant()).isEqualTo(java.time.Instant.parse("2026-07-10T10:00:00Z"));
+    assertThat(corrected.get("first_observed_at")).isEqualTo(original.get("first_observed_at"));
+    assertThat(corrected.get("assignment_event_id")).isEqualTo(original.get("assignment_event_id"));
+    JsonNode audit = mapper.readTree(jdbc.queryForObject("SELECT payload::text FROM pharos_uam.ipass_event WHERE event_id=?", String.class,
+        UUID.fromString(enriched.get("eventId").asString())));
+    assertThat(audit.get("user").get("iPassRoles").get(0).get("assignedAt").asString()).isEqualTo("2026-07-11T14:00:00Z");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment", Long.class)).isEqualTo(3);
+    ObjectNode removeAll = next("USER_UPDATED");
+    ((ObjectNode) removeAll.get("user")).putArray("iPassRoles");
+    assertThat(post(removeAll).status()).isEqualTo(200);
+    assertThat(post(next("USER_UPDATED")).status()).isEqualTo(200);
+    assertThat(jdbc.queryForMap(periodSql, entitlement).get("assigned_at")).isNull();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM pharos_uam.employee_role_assignment", Long.class)).isEqualTo(6);
   }
 }

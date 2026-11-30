@@ -89,8 +89,9 @@ CREATE TABLE pharos_uam.employee_role_assignment (
 assignment_id       UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     employee_id         TEXT NOT NULL,
     role_id             UUID NOT NULL,
-    assigned_at         TIMESTAMPTZ NOT NULL,
-    removed_at          TIMESTAMPTZ,
+    assigned_at              TIMESTAMPTZ,
+    first_observed_at         TIMESTAMPTZ NOT NULL,
+    removal_observed_at          TIMESTAMPTZ,
     assignment_event_id    UUID NOT NULL REFERENCES pharos_uam.ipass_event(event_id) ON DELETE RESTRICT,
     removal_event_id    UUID REFERENCES pharos_uam.ipass_event(event_id) ON DELETE RESTRICT,
     CONSTRAINT fk_employee_role_employee FOREIGN KEY(employee_id)
@@ -98,11 +99,11 @@ assignment_id       UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     CONSTRAINT fk_employee_role_role FOREIGN KEY(role_id)
         REFERENCES pharos_uam.ipass_role(role_id) ON DELETE RESTRICT,
     CONSTRAINT ck_employee_role_removal CHECK (
-        (removed_at IS NULL AND removal_event_id IS NULL) OR
-        (removed_at IS NOT NULL AND removal_event_id IS NOT NULL AND removed_at >= assigned_at)
+        (removal_observed_at IS NULL AND removal_event_id IS NULL) OR
+        (removal_observed_at IS NOT NULL AND removal_event_id IS NOT NULL AND removal_observed_at >= first_observed_at)
     )
 );
 
-CREATE UNIQUE INDEX uq_employee_role_current ON pharos_uam.employee_role_assignment(employee_id,role_id) WHERE removed_at IS NULL;
+CREATE UNIQUE INDEX uq_employee_role_current ON pharos_uam.employee_role_assignment(employee_id,role_id) WHERE removal_observed_at IS NULL;
 
 COMMIT;

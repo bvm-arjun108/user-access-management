@@ -81,7 +81,7 @@ Database setup contains no triggers or stored functions. Optional query indexes 
 
 The application OpenAPI source is `src/main/resources/static/openapi/ipass.json`, served at `/openapi/ipass.json`. The Confluence attachment in `docs/ipass-handoff/` contains only the POST contract and a documentation-only server.
 
-Assignment `removed_at` records when Pharos closed the assignment, including termination processing. It does not confirm that iPass removed its membership.
+Assignment `first_observed_at` and `removal_observed_at` record when Pharos observed membership changes during successful processing. They are not source grant/revocation dates. Incoming roles may include assignedAt when iPass knows the original grant date; omission/null preserves an existing source date, and a supplied correction updates it. Pharos does not infer this date. Incoming roles do not contain assignmentStatus. Internal reads derive assignmentStatus and expose assignmentEventId/removalEventId; event lookup includes the stored original payload for audit.
 
 Every HTTP response includes a Pharos-generated UUID in `X-Correlation-ID`. The same value appears in request logs and error bodies. Each retry gets a new correlation ID; keep the original eventId for duplicate protection. No correlation request header is required.
 

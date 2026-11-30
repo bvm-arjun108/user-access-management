@@ -26,7 +26,7 @@ public class EventValidator {
   private static final Set<String> JOB = Set.of("department", "jobCode", "jobTitle", "jobFamilyGroup", "jobFamily");
   private static final Set<String> MANAGER = Set.of("employeeId", "firstName", "middleName", "lastName");
   private static final Set<String> ROLE = Set.of("entitlementValue", "entitlementType", "roleName", "displayName", "roleDescription",
-      "isPharosGroup", "isAvailableForRequest", "isPrivileged", "assignedAt", "assignmentStatus");
+      "isPharosGroup", "isAvailableForRequest", "isPrivileged", "assignedAt");
   private final Clock clock;
   private final Validator validator;
 
@@ -125,7 +125,7 @@ public class EventValidator {
     }
     Set<String> ids = new HashSet<>();
     for (JsonNode role : roles) {
-      fields(role, ROLE, "role");
+      fields(role, ROLE, "role", Set.of("assignedAt"));
       String roleId = identifier(role, "entitlementValue");
       if (!ids.add(roleId)) {
         throw rule("Duplicate entitlementValue in iPassRoles");
@@ -134,6 +134,9 @@ public class EventValidator {
       text(role, "roleDescription");
       text(role, "displayName");
       text(role, "entitlementType");
+      if (role.hasNonNull("assignedAt") && timestamp(role, "assignedAt").isAfter(event.eventEffectiveAt())) {
+        throw rule("assignedAt cannot follow eventEffectiveAt");
+      }
       for (String flag : Set.of("isPharosGroup", "isAvailableForRequest", "isPrivileged")) {
         if (!role.get(flag).isBoolean()) {
           throw invalid(flag + " must be a JSON boolean");
@@ -141,12 +144,6 @@ public class EventValidator {
       }
       if (!role.get("isPharosGroup").asBoolean()) {
         throw rule("iPassRoles must contain only Pharos entitlements");
-      }
-      if (!"PROVISIONED".equals(text(role, "assignmentStatus"))) {
-        throw rule("Only current PROVISIONED roles belong in the snapshot");
-      }
-      if (timestamp(role, "assignedAt").isAfter(event.eventEffectiveAt())) {
-        throw rule("assignedAt cannot follow eventEffectiveAt");
       }
     }
   }

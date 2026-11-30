@@ -2,7 +2,7 @@
 
 ## Payload rules
 
-One event identifies one employee. Provisioning and updates include that employee's single Okta ID. USER_PROVISIONED and USER_UPDATED include the full employee profile, employeeClass, flat oktaAccountId, manager, jobDetails and the complete iPassRoles list. email and supplier are optional and nullable. The role source key is entitlementValue, not roleId. Each role includes entitlementType, roleName, displayName, roleDescription, the three boolean flags, assignedAt and PROVISIONED status.
+One event identifies one employee. Provisioning and updates include that employee's single Okta ID. USER_PROVISIONED and USER_UPDATED include the full employee profile, employeeClass, flat oktaAccountId, manager, jobDetails and the complete iPassRoles list. email and supplier are optional and nullable. The role source key is entitlementValue, not roleId. Each role includes entitlementType, roleName, displayName, roleDescription, the three boolean flags. Presence in the complete snapshot means currently assigned; assignedAt is optional source data and per-role status is not sent.
 
 
 Examples: [iPass POST contract](ipass-handoff/pharos-ipass.openapi.json). Extended executable scenarios: [Postman collection](../postman/Pharos-UAM.postman_collection.json).
@@ -14,7 +14,7 @@ Examples: [iPass POST contract](ipass-handoff/pharos-ipass.openapi.json). Extend
 | Hire; non-Pharos or pending role requests | None | No Pharos changes |
 | First approved Pharos access | USER_PROVISIONED | Create/update employee, roles and employee-role assignments |
 | Remove GSI | USER_UPDATED | Close omitted GSI assignment for the employee; retain shared role |
-| Add GDD | USER_UPDATED | Retain existing assignments and original times; add GDD |
+| Add GDD | USER_UPDATED | Retain existing assignments and original observation times; add GDD |
 | Employment termination | USER_TERMINATED | Mark employee TERMINATED and close all account assignments in this database |
 | Correct wrongful termination | Approved USER_PROVISIONED | Clear termination date; keep original hire date; create new assignment periods for the employee |
 | Genuine rehire | Approved USER_PROVISIONED | Update employment details and provision only newly approved roles |
@@ -39,7 +39,7 @@ iPass reviews failed deliveries and may require manual retriggering; automatic r
 
 This module stores ingestion state. Granular permission editing and external session revocation are separate integrations.
 
-Assignment removed_at records when Pharos closed the assignment. terminationDate remains the actual employment termination date.
+Assignment first_observed_at and removal_observed_at record when Pharos observed membership changes during successful processing. Linked event payloads preserve the submitted snapshots. terminationDate remains the actual employment termination date.
 
 Source Owner ID/First/Last describe the employee, not role owners. Manager uses employeeId, firstName, middleName and lastName; middleName may be null. Employee email may be null or omitted.
 

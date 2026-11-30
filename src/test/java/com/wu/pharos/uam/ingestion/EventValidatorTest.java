@@ -176,4 +176,26 @@ class EventValidatorTest {
     user.put("supplier", " ");
     assertThatThrownBy(() -> validator.validate(validator.envelope(payload))).hasMessageContaining("supplier");
   }
+
+  @Test
+  void roleStatusIsRedundantAndRejected() {
+    ObjectNode role = (ObjectNode) payload.get("user").get("iPassRoles").get(0);
+    role.put("assignmentStatus", "PROVISIONED");
+    assertThatThrownBy(() -> validator.validate(validator.envelope(payload))).hasMessageContaining("Unknown field: role.assignmentStatus");
+  }
+
+  @Test
+  void sourceAssignmentDateIsOptionalButMustBeValidWhenProvided() {
+    ObjectNode role = (ObjectNode) payload.get("user").get("iPassRoles").get(0);
+    role.remove("assignedAt");
+    assertThatCode(() -> validator.validate(validator.envelope(payload))).doesNotThrowAnyException();
+    role.putNull("assignedAt");
+    assertThatCode(() -> validator.validate(validator.envelope(payload))).doesNotThrowAnyException();
+    role.put("assignedAt", "2026-07-11T14:00:00Z");
+    assertThatCode(() -> validator.validate(validator.envelope(payload))).doesNotThrowAnyException();
+    role.put("assignedAt", "invalid");
+    assertThatThrownBy(() -> validator.validate(validator.envelope(payload))).hasMessageContaining("RFC 3339");
+    role.put("assignedAt", "2026-07-12T14:00:00Z");
+    assertThatThrownBy(() -> validator.validate(validator.envelope(payload))).hasMessageContaining("cannot follow");
+  }
 }

@@ -1,6 +1,6 @@
 # Pharos UAM — iPass integration
 
-iPass sends employee details and approved Pharos role assignments. Pharos stores the employee, each Okta account and its role history.
+iPass sends employee details and approved Pharos role assignments. Pharos stores the employee, the unique Okta ID and observed role history.
 
 ## Connection
 
@@ -17,7 +17,7 @@ iPass sends employee details and approved Pharos role assignments. Pharos stores
 | --- | --- | --- |
 | `USER_PROVISIONED` | First approved Pharos access, approved rehire or termination correction. | Full ACTIVE profile, one account and at least one current approved role. |
 | `USER_UPDATED` | Roles or employee details change. | Full ACTIVE profile, one account and its complete current role list. An empty list removes all roles from that account. |
-| `USER_TERMINATED` | Employment termination becomes effective. | Employee ID and TERMINATED status; termination date when known. Closes every current role assignment for that employee for the employee. |
+| `USER_TERMINATED` | Employment termination becomes effective. | Employee ID and TERMINATED status; termination date when known. Closes every current role assignment for that employee. |
 
 Do not send hires without Pharos access, pending requests or unrelated application roles. Product permits termination notification within 15 days. Send USER_TERMINATED when iPass completes cleanup; Pharos closes assignments when it processes the event. Until then, Pharos retains the last received status and assignments. USER_UPDATED cannot restore terminated employment.
 
@@ -30,9 +30,9 @@ Do not send hires without Pharos access, pending requests or unrelated applicati
 | Identity | Employee: `employeeId` (source Owner ID). Account: `oktaAccountId`. Role: `entitlementValue`. Keep identifiers stable and preserve their case. |
 | Environment / owners | No environment request field or parsing in the current API. Source Owner First/Last describe the employee; role owners are not supplied. |
 | Employee fields | Use every field in the full example. `email` and `supplier` may be omitted or null; either clears its saved value in a full update. `middleName` may be null. ACTIVE requires `terminationDate: null`. Manager ID, first name and last name are required; manager middleName is required but may be null. |
-| Role fields | Every shown role field is required. `assignmentStatus` is always PROVISIONED; `isPharosGroup` must be true. Send JSON booleans, not strings. Requestability/privilege flags are metadata. |
+| Role fields | Every shown role field except assignedAt is required. `isPharosGroup` must be true. Send JSON booleans, not strings. Requestability/privilege flags are metadata. |
 | Dates | Dates: YYYY-MM-DD. Timestamps: RFC 3339 with timezone. `eventEffectiveAt` is when the change took effect; `employeeLastSyncedAt` is when iPass refreshed employee details from Workday/VNDLY. |
-| Assignment time | `assignedAt` is the original start of the current assignment. Preserve it while membership continues; it cannot follow `eventEffectiveAt`. |
+| Snapshot meaning | Presence means currently assigned; omission means removed. assignedAt is optional: send the original iPass assignment timestamp when known, otherwise omit it or use null. Do not send per-role status. Omission/null preserves a known date; a supplied correction updates it. |
 | Validation | Send nonblank strings without surrounding whitespace. Do not send future-effective changes. Full field types and limits are in Swagger. |
 
 The jobDetails object contains department, jobCode, jobTitle, jobFamilyGroup and jobFamily. Include all five keys; use null for unavailable values. A null value clears the previously stored value.
@@ -87,38 +87,35 @@ Fictional data. USER_UPDATED uses the full provisioning structure with a new eve
       {
         "roleName": "APP_Pharos_Prod_KYC_Analyst",
         "roleDescription": "KYC Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g8n4q2r6T9vWxYz0h7",
         "entitlementType": "groups",
         "displayName": "KYC Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       },
       {
         "roleName": "APP_Pharos_Prod_GSI_Analyst",
         "roleDescription": "GSI Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g9p5s3u7V2xYaBc0h7",
         "entitlementType": "groups",
         "displayName": "GSI Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       },
       {
         "roleName": "APP_Pharos_Prod_BKYC_Analyst",
         "roleDescription": "BKYC Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g7m3r5t8W4zAbCd0h7",
         "entitlementType": "groups",
         "displayName": "BKYC Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       }
     ],
     "employeeClass": "Employee",
@@ -172,26 +169,24 @@ GSI is omitted from the complete account role list. Pharos removes that assignme
       {
         "roleName": "APP_Pharos_Prod_KYC_Analyst",
         "roleDescription": "KYC Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g8n4q2r6T9vWxYz0h7",
         "entitlementType": "groups",
         "displayName": "KYC Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       },
       {
         "roleName": "APP_Pharos_Prod_BKYC_Analyst",
         "roleDescription": "BKYC Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g7m3r5t8W4zAbCd0h7",
         "entitlementType": "groups",
         "displayName": "BKYC Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       }
     ],
     "employeeClass": "Employee",

@@ -8,6 +8,9 @@ import com.wu.pharos.uam.ingestion.repository.UamRepository;
 import com.wu.pharos.uam.ingestion.repository.UamRepository.EventRow;
 import com.wu.pharos.uam.ingestion.service.EmployeeEventService;
 import com.wu.pharos.uam.ingestion.service.EventValidator;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -24,12 +27,14 @@ public class EmployeeEventServiceImpl implements EmployeeEventService {
   private static final Logger LOG = LoggerFactory.getLogger(EmployeeEventServiceImpl.class);
   private final UamRepository repository;
   private final EventValidator validator;
+  private final Clock clock;
   private final TransactionTemplate transaction;
   private final TransactionTemplate independent;
 
-  public EmployeeEventServiceImpl(UamRepository repository, EventValidator validator, PlatformTransactionManager manager) {
+  public EmployeeEventServiceImpl(UamRepository repository, EventValidator validator, PlatformTransactionManager manager, Clock clock) {
     this.repository = repository;
     this.validator = validator;
+    this.clock = clock;
     transaction = new TransactionTemplate(manager);
     transaction.setTimeout(30);
     independent = new TransactionTemplate(manager);
@@ -53,6 +58,7 @@ public class EmployeeEventServiceImpl implements EmployeeEventService {
     } catch (RuntimeException failure) {
       String code = failure instanceof ApiException e ? e.code() : "PROCESSING_FAILED";
       String message = failure instanceof ApiException e ? e.getMessage() : "Processing failed; retry the identical event";
+      LOG.warn("iPass event failed eventId={} code={}", event.eventId(), code);
       try {
         independent.executeWithoutResult(status -> repository.failed(event, code, message));
       } catch (RuntimeException auditFailure) {
@@ -69,9 +75,10 @@ public class EmployeeEventServiceImpl implements EmployeeEventService {
       return new EventResult(event.eventId(), "SUCCESS");
     }
     validator.validate(event);
+    Instant observedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
     if (event.eventType() == EventType.USER_TERMINATED) {
       repository.terminate(event);
-      repository.terminateAssignments(event);
+      repository.terminateAssignments(event, observedAt);
     } else {
       if ("TERMINATED".equals(repository.status(event.employeeId())) && event.eventType() != EventType.USER_PROVISIONED) {
         throw ApiException.conflict("REPROVISIONING_REQUIRED", "A terminated employee requires an approved USER_PROVISIONED event");
@@ -83,9 +90,9 @@ public class EmployeeEventServiceImpl implements EmployeeEventService {
       roles.sort(java.util.Comparator.comparing(r -> r.get("entitlementValue").asString()));
       for (JsonNode role : roles) {
         var storedRole = repository.upsertRole(role);
-        repository.retainOrCreateAssignment(event, storedRole.id(), role);
+        repository.retainOrCreateAssignment(event, storedRole.id(), role, observedAt);
       }
-      repository.reconcile(event);
+      repository.reconcile(event, observedAt);
     }
     repository.applied(event);
     return new EventResult(event.eventId(), "SUCCESS");

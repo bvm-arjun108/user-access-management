@@ -8,10 +8,10 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EmployeeRoleAssignmentRepository extends JpaRepository<EmployeeRoleAssignmentEntity, UUID> {
-  Optional<EmployeeRoleAssignmentEntity> findByEmployeeEmployeeIdAndRoleRoleIdAndRemovedAtIsNull(String employeeId, UUID roleId);
+  Optional<EmployeeRoleAssignmentEntity> findByEmployeeEmployeeIdAndRoleRoleIdAndRemovalObservedAtIsNull(String employeeId, UUID roleId);
 
   @EntityGraph(attributePaths = "role")
-  List<EmployeeRoleAssignmentEntity> findByEmployeeEmployeeIdAndRemovedAtIsNullOrderByAssignmentId(String employeeId);
+  List<EmployeeRoleAssignmentEntity> findByEmployeeEmployeeIdAndRemovalObservedAtIsNullOrderByAssignmentId(String employeeId);
 
   @EntityGraph(attributePaths = "role")
   List<EmployeeRoleAssignmentEntity> findByEmployeeEmployeeIdOrderByAssignmentId(String employeeId);

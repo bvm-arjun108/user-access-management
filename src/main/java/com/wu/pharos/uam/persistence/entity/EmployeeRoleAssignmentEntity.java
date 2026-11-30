@@ -25,10 +25,12 @@ public class EmployeeRoleAssignmentEntity {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "role_id", nullable = false)
   private IpassRoleEntity role;
-  @Column(name = "assigned_at", nullable = false)
+  @Column(name = "assigned_at")
   private Instant assignedAt;
-  @Column(name = "removed_at", nullable = true)
-  private Instant removedAt;
+  @Column(name = "first_observed_at", nullable = false)
+  private Instant firstObservedAt;
+  @Column(name = "removal_observed_at", nullable = true)
+  private Instant removalObservedAt;
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "assignment_event_id", nullable = false)
   private IpassEventEntity assignmentEvent;
@@ -71,12 +73,20 @@ public class EmployeeRoleAssignmentEntity {
     this.assignedAt = assignedAt;
   }
 
-  public Instant getRemovedAt() {
-    return removedAt;
+  public Instant getFirstObservedAt() {
+    return firstObservedAt;
   }
 
-  public void setRemovedAt(Instant removedAt) {
-    this.removedAt = removedAt;
+  public void setFirstObservedAt(Instant firstObservedAt) {
+    this.firstObservedAt = firstObservedAt;
+  }
+
+  public Instant getRemovalObservedAt() {
+    return removalObservedAt;
+  }
+
+  public void setRemovalObservedAt(Instant removalObservedAt) {
+    this.removalObservedAt = removalObservedAt;
   }
 
   public IpassEventEntity getAssignmentEvent() {

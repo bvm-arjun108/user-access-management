@@ -27,38 +27,35 @@
       {
         "roleName": "APP_Pharos_Prod_KYC_Analyst",
         "roleDescription": "KYC Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g8n4q2r6T9vWxYz0h7",
         "entitlementType": "groups",
         "displayName": "KYC Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       },
       {
         "roleName": "APP_Pharos_Prod_GSI_Analyst",
         "roleDescription": "GSI Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g9p5s3u7V2xYaBc0h7",
         "entitlementType": "groups",
         "displayName": "GSI Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       },
       {
         "roleName": "APP_Pharos_Prod_BKYC_Analyst",
         "roleDescription": "BKYC Analyst",
-        "assignedAt": "2026-07-11T14:00:00Z",
-        "assignmentStatus": "PROVISIONED",
         "entitlementValue": "00g7m3r5t8W4zAbCd0h7",
         "entitlementType": "groups",
         "displayName": "BKYC Analyst",
         "isPharosGroup": true,
         "isAvailableForRequest": true,
-        "isPrivileged": false
+        "isPrivileged": false,
+        "assignedAt": "2026-07-11T14:00:00Z"
       }
     ],
     "employeeClass": "Employee",
