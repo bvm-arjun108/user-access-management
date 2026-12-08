@@ -1,0 +1,3 @@
+Review the proposed Pharos access flow: users request roles in iPass, Okta handles sign-in, and iPass sends approved roles directly to Pharos.
+
+Confirm whether business roles also need corresponding Okta groups and whether the proposed approach meets Product and audit requirements.
