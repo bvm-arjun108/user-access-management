@@ -1,40 +1,21 @@
-name: pharos-uam
+name: pharos-uam-api
 services:
   postgres:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${UAM_DB_NAME:-uam}
-      POSTGRES_USER: ${UAM_DB_USER:-uam}
-      POSTGRES_PASSWORD: ${UAM_DB_PASSWORD:-uamLocal}
+      POSTGRES_DB: uam
+      POSTGRES_USER: uam
+      POSTGRES_PASSWORD: "M7kzZ_tnDXAdJA-05vop51qg9cRJuCAexW88KUaLPlRCwE9cmfyrOKuQF2pxnhVq"
     ports:
-      - "127.0.0.1:${UAM_DB_PORT:-5440}:5432"
+      - "127.0.0.1:5440:5432"
     volumes:
-      - uam_postgres_data:/var/lib/postgresql/data
-      - ./ddl:/docker-entrypoint-initdb.d:ro
+      - uam_api_data:/var/lib/postgresql/data
+      - ./ddl/01_create_schema.sql:/docker-entrypoint-initdb.d/01_create_schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    stop_grace_period: 30s
-  postgres-test:
-    image: postgres:16
-    profiles: [test]
-    environment:
-      POSTGRES_DB: pharos_uam_test
-      POSTGRES_USER: uam_test
-      POSTGRES_PASSWORD: uam_test_only
-    ports:
-      - "127.0.0.1:${UAM_TEST_DB_PORT:-5441}:5432"
-    volumes:
-      - ./ddl:/docker-entrypoint-initdb.d:ro
-    tmpfs:
-      - /var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U uam_test -d pharos_uam_test"]
+      test: ["CMD-SHELL", "pg_isready -U uam -d uam"]
       interval: 2s
       timeout: 3s
-      retries: 20
+      retries: 30
 volumes:
-  uam_postgres_data:
+  uam_api_data:

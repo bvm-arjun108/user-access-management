@@ -1,0 +1,2922 @@
+openapi: 3.1.0
+info:
+  title: Pharos UAM API
+  version: 1.0.0
+  description: 'Review scope: **list accounts**, **get one account**, **list Pharos roles**, **create an account
+    with its initial approved roles**, **add a role to an existing account**, **update user details**, **remove
+    an assigned role**, **disable or enable an account**, and **terminate an account**. Account reads return complete
+    employee profiles and assigned roles; role aggregation returns the complete role catalog. Creation accepts employee
+    details and complete initial approved role definitions.
+
+
+    **Internal audit demonstration:** a separate read-only GET /api/v1/audit-events documents Pharos audit evidence.
+    It is for authorized Pharos support/audit users only; iPass does not call it as part of integration.
+
+
+    **Data ownership:** iPass supplies the employee profile and complete approved role details. Pharos stores them
+    and manages application account status and access enforcement. iPass supplies original source times when known:
+    employeeUpdatedAt, role assignedAt, removedAt, statusEffectiveAt and terminatedAt. employeeLastSyncedAt records
+    the iPass refresh time. Pharos records processedAt in audit and statusChangedAt when it changes account access.
+    Temporary disablement retains roles; termination deletes the user and writes an audit record. A later return
+    requires Create account. Read APIs return the data stored in Pharos for reconciliation; they are not the source
+    of new employee or role definitions.
+
+
+    **Timestamp rules:** send RFC 3339 timestamps with Z or a numeric timezone offset. Pharos preserves the instant
+    in UTC. Original event-time availability must be confirmed with iPass. Timestamps belong in JSON bodies. Include
+    the timestamp field with null when its original source time is unavailable. employeeLastSyncedAt remains the
+    required snapshot refresh time. Never replace a source time with a batch or processing time. Source times describe
+    history; access changes when Pharos processes the request.
+
+
+    **Naming:** accounts and roles are collections; employeeId selects one account. profile updates employee details,
+    and status sets account access status. iPassRoles contains assigned roles; roles contains catalog definitions.
+    entitlementValue is the alphanumeric ID from iPass; displayName is the role’s name. Employment status and account
+    status are separate. Disabled accounts retain their roles.
+
+
+    **Local testing:** this project sets spring.security.enabled=false in application.yml; Swagger calls then work
+    without Authorize, and logs/audit identify the caller as local-test. Set spring.security.enabled=true and restart
+    to enforce the authentication requirements below. If omitted, the flag defaults to true.
+
+
+    **Authentication (when enabled):** integration operations require the configured iPass bearer token. The internal
+    audit endpoint requires the separate Pharos audit-read token. All account and role operations, including GET,
+    require authentication. In Swagger, select Authorize and paste the ServiceToken value only (without the Bearer
+    prefix). Missing or invalid credentials return 401; a valid credential without the required access returns 403.
+    Use the separate PharosInternalToken for audit. No credentials are embedded in this document. Local database
+    and API token settings are in application.yml. Production access must use HTTPS through the approved gateway.
+
+
+    **Implementation:** Spring Data JPA and PostgreSQL, with atomic audit writes and server-enforced uniqueness.
+    iPass manages Okta membership; Pharos does not call Okta. iPass owns the disable-to-termination grace period.
+    Requests are applied in processing order; source timestamps are retained evidence, not sequencing or replay
+    keys. iPass must serialize changes per employee and stop obsolete lifecycle retries before sending a fresh creation
+    after rehire. The API does not authenticate end-user sign-in or implement granular Pharos business permissions.'
+servers:
+- url: /
+  description: This Pharos UAM instance
+tags:
+- name: User accounts
+  description: Read complete accounts for reconciliation or individual lookup.
+- name: Pharos roles
+  description: Read role definitions received from iPass and stored in Pharos for reconciliation.
+- name: Create account
+  description: Provision a new Pharos user account and its initial approved roles together.
+- name: Manage assigned roles
+  description: Add or remove approved role assignments for existing user accounts.
+- name: Update user details
+  description: Refresh employee profile data supplied by iPass without changing identity or access.
+- name: Account lifecycle
+  description: Temporarily disable/enable an account, or terminate it by deleting current records and retaining
+    audit history.
+- name: Pharos internal audit
+  description: Internal read-only audit history. Included for the demonstration; not an iPass integration operation.
+    Requires separate Pharos internal authorization.
+security:
+- ServiceToken: []
+paths:
+  /api/v1/accounts:
+    get:
+      tags:
+      - User accounts
+      operationId: listAccounts
+      summary: List user accounts
+      description: Returns the employee profiles and assigned role details previously received from iPass, together
+        with Pharos account status, for daily reconciliation (account aggregation). Includes ENABLED and DISABLED
+        accounts; excludes deleted accounts. Ordered by employeeId ascending. Read every page while hasNext is true.
+        An empty page returns 200 with accounts=[]. Connection testing may reuse this API with size=1. Optionally
+        filter by roleDisplayName to find accounts currently assigned a role with that exact display name. Matching
+        is case-sensitive, without trimming, partial matching or wildcards. If different role IDs share that display
+        name, an account assigned any of them is included once. Pagination applies to matching accounts. Each matching
+        account still includes its complete profile and all assigned roles. Omit the filter for daily aggregation
+        of all accounts. No matching assignments (including an unknown display name) returns 200 with accounts=[].
+        A supplied blank value or one longer than 200 characters returns 400.
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - name: roleDisplayName
+        in: query
+        required: false
+        description: Optional exact, case-sensitive role display name. Omit to list all accounts. No trimming or
+          wildcard matching. Accounts assigned any role with this display name are returned once, including disabled
+          accounts. No matches returns an empty page. Blank values are rejected.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: .*\S.*
+        example: KYC_ANALYST_QA
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '200':
+          description: Page of complete user accounts.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountPage'
+              examples:
+                accounts:
+                  summary: Enabled employee and temporarily disabled contractor
+                  value:
+                    accounts:
+                    - employeeId: WU100482
+                      oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                      sourceSystem: WORKDAY
+                      firstName: PharosUser
+                      middleName: null
+                      lastName: Example
+                      email: pharos.user@example.com
+                      employmentStatus: ACTIVE
+                      hireDate: '2026-12-01'
+                      terminationDate: null
+                      employeeClass: Employee
+                      supplier: null
+                      companyName: Western Union
+                      country: USA
+                      businessUnit: North America
+                      city: Denver
+                      employeeUpdatedAt: '2026-12-11T08:00:00Z'
+                      employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                      manager:
+                        employeeId: WU100210
+                        firstName: Maya
+                        middleName: R
+                        lastName: Patel
+                      jobDetails:
+                        department: Financial Crime Compliance
+                        jobCode: 2726T
+                        jobTitle: Senior Analyst AML Compliance
+                        jobFamilyGroup: Compliance
+                        jobFamily: AML/CPCE Compliance Global Operations
+                      iPassRoles:
+                      - entitlementValue: 00gh35t89786thgf
+                        entitlementType: roles
+                        displayName: KYC_ANALYST_QA
+                        roleDescription: KYC Analyst access in Pharos QA
+                        isPharosGroup: true
+                        isAvailableForRequest: true
+                        isPrivileged: false
+                        assignedAt: '2026-12-11T14:00:00Z'
+                      - entitlementValue: 00gbk47m98621pqrs
+                        entitlementType: roles
+                        displayName: BKYC_ANALYST_QA
+                        roleDescription: BKYC Analyst access in Pharos QA
+                        isPharosGroup: true
+                        isAvailableForRequest: true
+                        isPrivileged: false
+                        assignedAt: '2026-12-12T15:00:00Z'
+                      accountStatus: ENABLED
+                      statusChangedAt: '2026-12-11T14:00:02Z'
+                    - employeeId: CNT200731
+                      oktaAccountId: 00u9v4b6n8M3pQrSt0h7
+                      sourceSystem: VNDLY
+                      firstName: Elena
+                      middleName: M
+                      lastName: Garcia
+                      email: null
+                      employmentStatus: ACTIVE
+                      hireDate: '2026-12-01'
+                      terminationDate: null
+                      employeeClass: Contractor
+                      supplier: Example Staffing
+                      companyName: Western Union
+                      country: CRI
+                      businessUnit: Latin America
+                      city: San Jose
+                      employeeUpdatedAt: null
+                      employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                      manager:
+                        employeeId: WU100210
+                        firstName: Maya
+                        middleName: R
+                        lastName: Patel
+                      jobDetails:
+                        department: null
+                        jobCode: null
+                        jobTitle: null
+                        jobFamilyGroup: null
+                        jobFamily: null
+                      iPassRoles:
+                      - entitlementValue: 00ggs68n75432uvwx
+                        entitlementType: roles
+                        displayName: GSI_ANALYST_QA
+                        roleDescription: GSI Analyst access in Pharos QA
+                        isPharosGroup: true
+                        isAvailableForRequest: true
+                        isPrivileged: false
+                        assignedAt: null
+                      accountStatus: DISABLED
+                      statusChangedAt: '2026-12-16T04:00:02Z'
+                    page: 0
+                    size: 100
+                    hasNext: false
+                empty:
+                  summary: Empty page
+                  value:
+                    accounts: []
+                    page: 0
+                    size: 100
+                    hasNext: false
+                byRoleDisplayName:
+                  summary: 'roleDisplayName=KYC_ANALYST_QA: matching account with all assigned roles'
+                  value:
+                    accounts:
+                    - employeeId: WU100482
+                      oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                      sourceSystem: WORKDAY
+                      firstName: PharosUser
+                      middleName: null
+                      lastName: Example
+                      email: pharos.user@example.com
+                      employmentStatus: ACTIVE
+                      hireDate: '2026-12-01'
+                      terminationDate: null
+                      employeeClass: Employee
+                      supplier: null
+                      companyName: Western Union
+                      country: USA
+                      businessUnit: North America
+                      city: Denver
+                      employeeUpdatedAt: '2026-12-11T08:00:00Z'
+                      employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                      manager:
+                        employeeId: WU100210
+                        firstName: Maya
+                        middleName: R
+                        lastName: Patel
+                      jobDetails:
+                        department: Financial Crime Compliance
+                        jobCode: 2726T
+                        jobTitle: Senior Analyst AML Compliance
+                        jobFamilyGroup: Compliance
+                        jobFamily: AML/CPCE Compliance Global Operations
+                      iPassRoles:
+                      - entitlementValue: 00gh35t89786thgf
+                        entitlementType: roles
+                        displayName: KYC_ANALYST_QA
+                        roleDescription: KYC Analyst access in Pharos QA
+                        isPharosGroup: true
+                        isAvailableForRequest: true
+                        isPrivileged: false
+                        assignedAt: '2026-12-11T14:00:00Z'
+                      - entitlementValue: 00gbk47m98621pqrs
+                        entitlementType: roles
+                        displayName: BKYC_ANALYST_QA
+                        roleDescription: BKYC Analyst access in Pharos QA
+                        isPharosGroup: true
+                        isAvailableForRequest: true
+                        isPrivileged: false
+                        assignedAt: '2026-12-12T15:00:00Z'
+                      accountStatus: ENABLED
+                      statusChangedAt: '2026-12-11T14:00:02Z'
+                    page: 0
+                    size: 100
+                    hasNext: false
+    post:
+      tags:
+      - Create account
+      operationId: createAccount
+      summary: Create Pharos account with initial roles
+      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. On 404, call this API with current
+        employee details and initial approved role(s). On 200, use the appropriate update, add-role or account-status
+        operation instead.
+
+
+        Creates a new ENABLED Pharos account with its initial roles. The account and roles are saved together; if
+        validation fails, nothing is saved.
+
+
+        **Employee timestamp example (UTC):**
+
+
+        | Field | Meaning in this example |
+
+        | --- | --- |
+
+        | `employeeUpdatedAt` | The employee’s details last changed in Workday/VNDLY at **8 AM UTC** (`2026-12-11T08:00:00Z`).
+        |
+
+        | `employeeLastSyncedAt` | iPass fetched that employee profile at **2 PM UTC** (`2026-12-11T14:00:00Z`).
+        |
+
+
+        For example, the employee’s manager changed at 8 AM and the daily batch picked up that change at 2 PM. The
+        employee already exists in Workday/VNDLY before their Pharos account is created. Pharos records its own
+        processing time separately.
+
+
+        - **Employment:** employmentStatus must be ACTIVE and terminationDate must be null.
+
+        - **Source times:** iPass sends employeeLastSyncedAt for the snapshot refresh, employeeUpdatedAt when Workday/VNDLY
+        provides the original change time, and assignedAt for each role when known. The hire date is an employment
+        date, not the Pharos account-creation time.
+
+        - **Supplier:** when sourceSystem is VNDLY and employeeClass is Contractor, supplier is required and cannot
+        be null or blank.
+
+        - **Initial roles:** iPass supplies the complete details of at least one approved role, with each entitlementValue
+        listed once. For example, do not send entitlementValue `00gh35t89786thgf` twice; `KYC_ANALYST_QA` is its
+        display name.
+
+        - **Identity:** the Okta account must not already belong to another employee in Pharos. For example, an
+        Okta account linked to another employee cannot be used for `WU100482`.
+
+        - **Existing account:** if `WU100482` already has a Pharos account, Create rejects the request—even if the
+        details are identical. Use **Update account** to change employee details, **Add role** for another role,
+        or **Enable account** to restore a disabled account.
+
+
+        **Data ownership:** iPass supplies both employee details and complete role definitions. Pharos creates or
+        refreshes shared role metadata using entitlementValue and links each role to the employee. A new entitlementValue
+        does not need to exist in Pharos beforehand. assignedAt belongs to the employee’s role assignment.
+
+
+        - **Creating an account after deletion:** suppose PharosUser previously had KYC and GSI roles, and their
+        account was deleted on day 15. If they return later, iPass sends a new creation request with their current
+        details and approved roles. If it includes only KYC, Pharos assigns only KYC—it does not automatically restore
+        the old GSI role.
+
+        - **Okta membership:** iPass handles adding or removing the user from the Okta application-access group
+        that controls the Pharos tile. The Pharos API saves the user and their approved business roles; it does
+        not update Okta.
+
+
+        Enable applies only to a temporarily disabled account that still exists. After termination and deletion,
+        iPass must use Create account with current employee details and newly approved roles; old roles are not
+        restored.'
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountRequest'
+            examples:
+              employee:
+                summary: 'Employee: first approved KYC role'
+                value:
+                  employeeId: WU100482
+                  oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                  sourceSystem: WORKDAY
+                  firstName: PharosUser
+                  middleName: null
+                  lastName: Example
+                  email: pharos.user@example.com
+                  employmentStatus: ACTIVE
+                  hireDate: '2026-12-01'
+                  terminationDate: null
+                  employeeClass: Employee
+                  supplier: null
+                  companyName: Western Union
+                  country: USA
+                  businessUnit: North America
+                  city: Denver
+                  employeeUpdatedAt: '2026-12-11T08:00:00Z'
+                  employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                  manager:
+                    employeeId: WU100210
+                    firstName: Maya
+                    middleName: R
+                    lastName: Patel
+                  jobDetails:
+                    department: Financial Crime Compliance
+                    jobCode: 2726T
+                    jobTitle: Senior Analyst AML Compliance
+                    jobFamilyGroup: Compliance
+                    jobFamily: AML/CPCE Compliance Global Operations
+                  iPassRoles:
+                  - entitlementValue: 00gh35t89786thgf
+                    entitlementType: roles
+                    displayName: KYC_ANALYST_QA
+                    roleDescription: KYC Analyst access in Pharos QA
+                    isPharosGroup: true
+                    isAvailableForRequest: true
+                    isPrivileged: false
+                    assignedAt: '2026-12-11T14:00:00Z'
+              contractor:
+                summary: 'Contractor: first GSI role, no email or assignment time'
+                value:
+                  employeeId: CNT200731
+                  oktaAccountId: 00u9v4b6n8M3pQrSt0h7
+                  sourceSystem: VNDLY
+                  firstName: Elena
+                  middleName: M
+                  lastName: Garcia
+                  email: null
+                  employmentStatus: ACTIVE
+                  hireDate: '2026-12-01'
+                  terminationDate: null
+                  employeeClass: Contractor
+                  supplier: Example Staffing
+                  companyName: Western Union
+                  country: CRI
+                  businessUnit: Latin America
+                  city: San Jose
+                  employeeUpdatedAt: null
+                  employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                  manager:
+                    employeeId: WU100210
+                    firstName: Maya
+                    middleName: R
+                    lastName: Patel
+                  jobDetails:
+                    department: null
+                    jobCode: null
+                    jobTitle: null
+                    jobFamilyGroup: null
+                    jobFamily: null
+                  iPassRoles:
+                  - entitlementValue: 00ggs68n75432uvwx
+                    entitlementType: roles
+                    displayName: GSI_ANALYST_QA
+                    roleDescription: GSI Analyst access in Pharos QA
+                    isPharosGroup: true
+                    isAvailableForRequest: true
+                    isPrivileged: false
+                    assignedAt: null
+      responses:
+        '200':
+          description: New account created as ENABLED with all initial approved roles.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateAccountResult'
+              examples:
+                success:
+                  summary: New account created
+                  value:
+                    employeeId: WU100482
+                    status: SUCCESS
+        '400':
+          description: Invalid payload (including a missing, null or blank supplier for a VNDLY Contractor), duplicate
+            entitlementValue or incomplete role details, identity conflict, or an existing ENABLED or DISABLED account,
+            including an identical repeated creation. No changes are applied.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                missingSupplier:
+                  summary: VNDLY contractor requires a supplier
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: supplier is required and cannot be null or blank when sourceSystem is VNDLY and employeeClass
+                      is Contractor.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+                incompleteRole:
+                  summary: Incomplete role details
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: iPassRoles[0].displayName is required.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+                existingAccount:
+                  summary: Account already exists
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: A Pharos account already exists for employeeId WU100482. Creation cannot update or
+                      re-enable it.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/accounts/{employeeId}/status:
+    put:
+      tags:
+      - Account lifecycle
+      operationId: changeAccountStatus
+      summary: Disable or enable Pharos account
+      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call this API only after a 200
+        response confirms the account exists. Unknown or deleted accounts return 404.
+
+
+        **Request:** employeeId is in the URI. Send accountStatus and statusEffectiveAt in the JSON body. Use null
+        for statusEffectiveAt when the original source time is unavailable. For example: `PUT /api/v1/accounts/WU100482/status`.
+
+
+        - **Disable:** set accountStatus to DISABLED and block Pharos access. Employee details, role assignments
+        and their assignedAt dates stay unchanged.
+
+        - **Enable:** set accountStatus to ENABLED only for a temporarily disabled account that still exists, with
+        ACTIVE employment and a null termination date. If the contractor is renewed during temporary disablement,
+        iPass can enable that account. Update the complete employee profile only when its details have changed.
+        A terminated/deleted user cannot be restored by Update user details or Enable.
+
+        - **Roles:** enabling allows access through current retained roles. Removed roles are not restored, and
+        a user with no assigned roles still has no business-role access.
+
+        - **Timestamp and audit:** keep iPass’s statusEffectiveAt and Pharos’s processedAt separately in audit.
+        The response statusChangedAt records when Pharos actually changed access, not the earlier source event.
+        Missing source time stays unknown; it does not delay disabling access.
+
+        - **Repeat or rejection:** repeating the same valid status returns success with the existing statusChangedAt.
+        A rejected request makes no changes.
+
+        - **Termination:** when iPass sends the final termination/delete instruction, Pharos deletes the current
+        user and their assignments and writes an audit entry in the same transaction. iPass owns any grace-period
+        timing; Pharos processes termination when received. If the person returns later, iPass must use Create account
+        with current employee details and newly approved roles.
+
+
+        Role assignedAt and employeeLastSyncedAt remain timestamps supplied by iPass and are not overwritten by
+        enable/disable. iPass manages Okta membership and sign-in separately; this API does not update Okta.'
+      parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountStatusRequest'
+            examples:
+              disable:
+                summary: Disable with the original source effective time
+                value:
+                  accountStatus: DISABLED
+                  statusEffectiveAt: '2026-12-15T18:00:00Z'
+              enable:
+                summary: Enable after renewal
+                value:
+                  accountStatus: ENABLED
+                  statusEffectiveAt: '2026-12-18T13:00:00Z'
+              unknownTime:
+                summary: Disable when the source effective time is unavailable
+                value:
+                  accountStatus: DISABLED
+                  statusEffectiveAt: null
+      responses:
+        '200':
+          description: Requested account status applied, or already set. Current role assignments are retained.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountStatusResult'
+              examples:
+                disabled:
+                  summary: Access blocked; roles retained
+                  value:
+                    employeeId: WU100482
+                    accountStatus: DISABLED
+                    statusChangedAt: '2026-12-16T04:00:02Z'
+                    status: SUCCESS
+                enabled:
+                  summary: Access enabled through current assigned roles
+                  value:
+                    employeeId: WU100482
+                    accountStatus: ENABLED
+                    statusChangedAt: '2026-12-18T14:00:02Z'
+                    status: SUCCESS
+        '400':
+          description: Invalid employeeId in the URI, invalid accountStatus/statusEffectiveAt in the body, or an
+            enable request without ACTIVE employment and null terminationDate. No changes are applied.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidStatus:
+                  summary: Invalid account status
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: accountStatus must be ENABLED or DISABLED.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+                inactiveEmployment:
+                  summary: Cannot enable an ineligible current account
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: 'Cannot enable this account: the saved employmentStatus must be ACTIVE and terminationDate
+                      must be null.'
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/accounts/{employeeId}:
+    get:
+      tags:
+      - User accounts
+      operationId: getAccount
+      summary: Get user account
+      description: 'Returns one complete Pharos user account by employeeId: employee and role details received from
+        iPass, plus Pharos account status. Uses the same account structure as the list API. Temporarily disabled
+        accounts remain readable with their retained roles. Termination deletes the current account and records
+        it in audit history. Unknown or deleted accounts return 404. An existing account with no assigned roles
+        returns 200 with iPassRoles=[].
+
+
+        iPass checks this API before provisioning: 404 means it may call Create account; 200 means it uses the appropriate
+        update, add-role or account-status operation instead. Other error responses must not be treated as an absent
+        account.'
+      parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '200':
+          description: Complete user account and current assigned roles.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              examples:
+                enabled:
+                  summary: Enabled account with KYC and BKYC roles
+                  value:
+                    employeeId: WU100482
+                    oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                    sourceSystem: WORKDAY
+                    firstName: PharosUser
+                    middleName: null
+                    lastName: Example
+                    email: pharos.user@example.com
+                    employmentStatus: ACTIVE
+                    hireDate: '2026-12-01'
+                    terminationDate: null
+                    employeeClass: Employee
+                    supplier: null
+                    companyName: Western Union
+                    country: USA
+                    businessUnit: North America
+                    city: Denver
+                    employeeUpdatedAt: '2026-12-11T08:00:00Z'
+                    employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                    manager:
+                      employeeId: WU100210
+                      firstName: Maya
+                      middleName: R
+                      lastName: Patel
+                    jobDetails:
+                      department: Financial Crime Compliance
+                      jobCode: 2726T
+                      jobTitle: Senior Analyst AML Compliance
+                      jobFamilyGroup: Compliance
+                      jobFamily: AML/CPCE Compliance Global Operations
+                    iPassRoles:
+                    - entitlementValue: 00gh35t89786thgf
+                      entitlementType: roles
+                      displayName: KYC_ANALYST_QA
+                      roleDescription: KYC Analyst access in Pharos QA
+                      isPharosGroup: true
+                      isAvailableForRequest: true
+                      isPrivileged: false
+                      assignedAt: '2026-12-11T14:00:00Z'
+                    - entitlementValue: 00gbk47m98621pqrs
+                      entitlementType: roles
+                      displayName: BKYC_ANALYST_QA
+                      roleDescription: BKYC Analyst access in Pharos QA
+                      isPharosGroup: true
+                      isAvailableForRequest: true
+                      isPrivileged: false
+                      assignedAt: '2026-12-12T15:00:00Z'
+                    accountStatus: ENABLED
+                    statusChangedAt: '2026-12-11T14:00:02Z'
+                disabled:
+                  summary: Temporarily disabled contractor with retained roles
+                  value:
+                    employeeId: CNT200731
+                    oktaAccountId: 00u9v4b6n8M3pQrSt0h7
+                    sourceSystem: VNDLY
+                    firstName: Elena
+                    middleName: M
+                    lastName: Garcia
+                    email: null
+                    employmentStatus: ACTIVE
+                    hireDate: '2026-12-01'
+                    terminationDate: null
+                    employeeClass: Contractor
+                    supplier: Example Staffing
+                    companyName: Western Union
+                    country: CRI
+                    businessUnit: Latin America
+                    city: San Jose
+                    employeeUpdatedAt: null
+                    employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                    manager:
+                      employeeId: WU100210
+                      firstName: Maya
+                      middleName: R
+                      lastName: Patel
+                    jobDetails:
+                      department: null
+                      jobCode: null
+                      jobTitle: null
+                      jobFamilyGroup: null
+                      jobFamily: null
+                    iPassRoles:
+                    - entitlementValue: 00ggs68n75432uvwx
+                      entitlementType: roles
+                      displayName: GSI_ANALYST_QA
+                      roleDescription: GSI Analyst access in Pharos QA
+                      isPharosGroup: true
+                      isAvailableForRequest: true
+                      isPrivileged: false
+                      assignedAt: null
+                    accountStatus: DISABLED
+                    statusChangedAt: '2026-12-16T04:00:02Z'
+                noRoles:
+                  summary: Existing account with no assigned roles
+                  value:
+                    employeeId: WU100482
+                    oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                    sourceSystem: WORKDAY
+                    firstName: PharosUser
+                    middleName: null
+                    lastName: Example
+                    email: pharos.user@example.com
+                    employmentStatus: ACTIVE
+                    hireDate: '2026-12-01'
+                    terminationDate: null
+                    employeeClass: Employee
+                    supplier: null
+                    companyName: Western Union
+                    country: USA
+                    businessUnit: North America
+                    city: Denver
+                    employeeUpdatedAt: '2026-12-11T08:00:00Z'
+                    employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                    manager:
+                      employeeId: WU100210
+                      firstName: Maya
+                      middleName: R
+                      lastName: Patel
+                    jobDetails:
+                      department: Financial Crime Compliance
+                      jobCode: 2726T
+                      jobTitle: Senior Analyst AML Compliance
+                      jobFamilyGroup: Compliance
+                      jobFamily: AML/CPCE Compliance Global Operations
+                    iPassRoles: []
+                    accountStatus: ENABLED
+                    statusChangedAt: '2026-12-11T14:00:02Z'
+  /api/v1/accounts/{employeeId}/profile:
+    put:
+      tags:
+      - Update user details
+      operationId: updateAccount
+      summary: Update user details
+      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Update user details only
+        after a 200 response confirms the account exists. On 404, do not update; use Create account with approved
+        initial roles when provisioning a new account.
+
+
+        iPass sends the complete updated employee profile every time, including unchanged fields. For example, when
+        PharosUser changes city, iPass still sends their name, employment details, manager, job details and all
+        other profile fields.
+
+
+        - **Complete profile:** every profile field in the request schema is required. Missing fields or a partial
+        profile are rejected. Use null for unavailable nullable values; the supplied profile replaces the saved
+        profile.
+
+        - **Source times:** employeeUpdatedAt is the original Workday/VNDLY change time; send null when unavailable.
+        employeeLastSyncedAt is when iPass refreshed the snapshot. They may differ; do not substitute one for the
+        other.
+
+        - **Manager and job details:** include complete manager and jobDetails objects. Include their nullable fields
+        with null when unavailable.
+
+        - **Identity and access:** employeeId identifies the account in the URL. employeeId, oktaAccountId, iPassRoles
+        and accountStatus are not accepted in the body. Roles and ENABLED/DISABLED status remain unchanged.
+
+        - **Validation:** a current employee profile must have employmentStatus=ACTIVE and terminationDate=null.
+        A termination instruction uses Terminate account and writes an audit record; Update user details cannot
+        restore a terminated user. When sourceSystem is VNDLY and employeeClass is Contractor, supplier cannot be
+        null or blank.
+
+        - **Existing account:** unknown or deleted accounts return 404. Disabled accounts can receive profile corrections
+        but remain disabled. Repeating the same update does not create another account or change role assignments.
+
+
+        Replace the employee profile in one transaction; invalid requests make no changes. A temporarily disabled
+        user can receive profile updates. Termination deletes the user and writes an audit record. If the person
+        returns after termination, iPass uses Create account, not Update user details or Enable. iPass manages Okta
+        membership separately.'
+      parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccountRequest'
+            examples:
+              employee:
+                summary: Complete updated employee profile
+                value:
+                  sourceSystem: WORKDAY
+                  firstName: PharosUser
+                  middleName: null
+                  lastName: Example
+                  email: pharos.user@example.com
+                  employmentStatus: ACTIVE
+                  hireDate: '2026-12-01'
+                  terminationDate: null
+                  employeeClass: Employee
+                  supplier: null
+                  companyName: Western Union
+                  country: USA
+                  businessUnit: North America
+                  city: New York
+                  employeeUpdatedAt: '2026-12-15T08:00:00Z'
+                  employeeLastSyncedAt: '2026-12-15T14:00:00Z'
+                  manager:
+                    employeeId: WU100210
+                    firstName: Maya
+                    middleName: R
+                    lastName: Patel
+                  jobDetails:
+                    department: Financial Crime Compliance
+                    jobCode: 2726T
+                    jobTitle: Senior Analyst AML Compliance
+                    jobFamilyGroup: Compliance
+                    jobFamily: AML/CPCE Compliance Global Operations
+              contractor:
+                summary: Complete updated contractor profile
+                value:
+                  sourceSystem: VNDLY
+                  firstName: Elena
+                  middleName: M
+                  lastName: Garcia
+                  email: null
+                  employmentStatus: ACTIVE
+                  hireDate: '2026-12-01'
+                  terminationDate: null
+                  employeeClass: Contractor
+                  supplier: Example Staffing Services
+                  companyName: Western Union
+                  country: CRI
+                  businessUnit: Latin America
+                  city: San Jose
+                  employeeUpdatedAt: null
+                  employeeLastSyncedAt: '2026-12-15T14:00:00Z'
+                  manager:
+                    employeeId: WU100210
+                    firstName: Maya
+                    middleName: R
+                    lastName: Patel
+                  jobDetails:
+                    department: null
+                    jobCode: null
+                    jobTitle: null
+                    jobFamilyGroup: null
+                    jobFamily: null
+      responses:
+        '200':
+          description: Employee details updated. Identity, roles and account status are unchanged.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateAccountResult'
+              examples:
+                success:
+                  summary: Profile updated
+                  value:
+                    employeeId: WU100482
+                    status: SUCCESS
+        '400':
+          description: Missing required fields, a partial profile, or invalid employee details. No changes are applied.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                requiredSupplier:
+                  summary: Cannot clear a VNDLY contractor’s supplier
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: supplier cannot be null or blank when sourceSystem is VNDLY and employeeClass is Contractor.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/roles:
+    get:
+      tags:
+      - Pharos roles
+      operationId: listRoles
+      summary: List Pharos roles
+      description: 'Returns role definitions previously received from iPass and stored in Pharos for group aggregation
+        and reconciliation. Includes known roles with no current assigned users and roles where isAvailableForRequest=false.
+        Each entitlementValue is the opaque alphanumeric ID from iPass; displayName is the role’s name. Ordered
+        by entitlementValue ascending; read every page while hasNext is true. An empty page returns 200 with roles=[].
+
+
+        Returns role definitions, not user assignments or Okta application groups. assignedAt is returned only on
+        an account’s assigned roles. iPass approval workflows, owners, tags and audit controls are configured separately
+        during onboarding. This API reports roles known to Pharos; it does not discover the full iPass catalog or
+        create roles. A role not yet received from iPass is not returned.'
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '200':
+          description: Page of complete Pharos role definitions.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RolePage'
+              examples:
+                roles:
+                  summary: Role definitions stored from iPass
+                  value:
+                    roles:
+                    - entitlementValue: 00gbk47m98621pqrs
+                      entitlementType: roles
+                      displayName: BKYC_ANALYST_QA
+                      roleDescription: BKYC Analyst access in Pharos QA
+                      isPharosGroup: true
+                      isAvailableForRequest: true
+                      isPrivileged: false
+                    - entitlementValue: 00ggs68n75432uvwx
+                      entitlementType: roles
+                      displayName: GSI_ANALYST_QA
+                      roleDescription: GSI Analyst access in Pharos QA
+                      isPharosGroup: true
+                      isAvailableForRequest: true
+                      isPrivileged: false
+                    - entitlementValue: 00gh35t89786thgf
+                      entitlementType: roles
+                      displayName: KYC_ANALYST_QA
+                      roleDescription: KYC Analyst access in Pharos QA
+                      isPharosGroup: true
+                      isAvailableForRequest: true
+                      isPrivileged: false
+                    page: 0
+                    size: 100
+                    hasNext: false
+                empty:
+                  summary: Empty role page
+                  value:
+                    roles: []
+                    page: 0
+                    size: 100
+                    hasNext: false
+  /api/v1/accounts/{employeeId}/roles:
+    post:
+      tags:
+      - Manage assigned roles
+      operationId: addRole
+      summary: Add Pharos role
+      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Add role only when Get
+        user account returns 200, confirming that the account exists in Pharos. On 404, use Create account with
+        the initial approved role(s) instead. Other error responses do not confirm that the account exists.
+
+
+        After approval and the account check, iPass sends one complete role object. For example, PharosUser already
+        has KYC; adding BKYC gives them KYC and BKYC.
+
+
+        - **Account:** identify the user with employeeId in the URL. Pharos also checks that the account still exists
+        when adding the role. An unknown or deleted account returns 404; this API does not create accounts.
+
+        - **Role details:** iPass supplies the full role definition and the original effective assignedAt from iPass
+        when known; it must not be replaced with a batch timestamp. Pharos saves or refreshes the shared definition
+        using entitlementValue. The role does not need to exist in Pharos beforehand.
+
+        - **Existing access:** add only the supplied role and keep every other assignment. Employee details and
+        account status stay unchanged.
+
+        - **Repeated request:** if this role is already assigned, return success without adding a duplicate or changing
+        its original assignedAt. Supplied role metadata is still refreshed.
+
+        - **Disabled account:** the role can be recorded, but the account stays DISABLED and cannot use its roles
+        until it is enabled.
+
+
+        The role definition and assignment are saved together; invalid requests make no changes. iPass manages Okta
+        membership separately; this API does not update Okta.'
+      parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentRequest'
+            examples:
+              addBkyc:
+                summary: Add BKYC while keeping existing KYC access
+                value:
+                  entitlementValue: 00gbk47m98621pqrs
+                  entitlementType: roles
+                  displayName: BKYC_ANALYST_QA
+                  roleDescription: BKYC Analyst access in Pharos QA
+                  isPharosGroup: true
+                  isAvailableForRequest: true
+                  isPrivileged: false
+                  assignedAt: '2026-12-12T15:00:00Z'
+              unknownDate:
+                summary: Add GSI when its assignment time is unavailable
+                value:
+                  entitlementValue: 00ggs68n75432uvwx
+                  entitlementType: roles
+                  displayName: GSI_ANALYST_QA
+                  roleDescription: GSI Analyst access in Pharos QA
+                  isPharosGroup: true
+                  isAvailableForRequest: true
+                  isPrivileged: false
+                  assignedAt: null
+      responses:
+        '200':
+          description: Role assigned, or already assigned. All other assignments and account status are preserved.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentResult'
+              examples:
+                success:
+                  summary: BKYC role assigned or already present
+                  value:
+                    employeeId: WU100482
+                    entitlementValue: 00gbk47m98621pqrs
+                    status: SUCCESS
+        '400':
+          description: Invalid employeeId or incomplete/invalid role details. No changes are applied.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                incompleteRole:
+                  summary: Missing role display name
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: displayName is required.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/accounts/{employeeId}/roles/{entitlementValue}:
+    delete:
+      tags:
+      - Manage assigned roles
+      operationId: removeRole
+      summary: Remove Pharos role
+      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Remove role only after
+        a 200 response confirms the account exists. On 404, do not create an account to remove a role; no current
+        account is available to update.
+
+
+        For example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/api/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.
+
+
+        - **Request:** send employeeId and the alphanumeric entitlementValue in the URL, not the display name. Send
+        removedAt in the JSON body. Supply the original iPass removal time when known, or null when unavailable.
+
+        - **Scope:** remove only this employee’s specified role assignment. Keep every other role, the employee
+        profile and account status unchanged. The shared role definition remains available for other users.
+
+        - **Repeated request:** for an existing account, return success if the specified role is already absent.
+        An unknown or deleted account returns 404.
+
+        - **Last role:** removing the final role leaves iPassRoles empty in account reads. The account remains present
+        with its current status, but has no approved business-role access. Disabled accounts remain disabled.
+
+        - **Audit:** keep the source removedAt and Pharos-generated processedAt separately in audit. Missing source
+        time stays unknown; it does not prevent access removal. Removed assignments are excluded from the current
+        roles returned by account reads.
+
+
+        **Okta membership:** iPass manages the corresponding application-access group. If another qualifying Pharos
+        role remains, the tile stays. If the final qualifying role is removed, iPass removes the membership and
+        the tile goes away. This Pharos API does not update Okta.'
+      parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+      - $ref: '#/components/parameters/EntitlementValue'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveRoleRequest'
+            examples:
+              knownTime:
+                summary: Role removal with its original effective time
+                value:
+                  removedAt: '2026-12-15T18:00:00Z'
+              unknownTime:
+                summary: Source removal time unavailable
+                value:
+                  removedAt: null
+      responses:
+        '200':
+          description: Role removed, or already absent. Other roles and account status are unchanged.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentResult'
+              examples:
+                success:
+                  summary: BKYC removed; existing KYC is preserved
+                  value:
+                    employeeId: WU100482
+                    entitlementValue: 00gbk47m98621pqrs
+                    status: SUCCESS
+        '400':
+          description: Invalid employeeId, entitlementValue or removedAt timestamp. No changes are applied.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidIdentifier:
+                  summary: Invalid role identifier
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: entitlementValue must contain only letters and numbers, with no spaces.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/accounts/{employeeId}/terminate:
+    delete:
+      tags:
+      - Account lifecycle
+      operationId: terminateAccount
+      summary: Terminate Pharos account
+      description: 'iPass calls this API when it sends the final termination instruction. Pharos deletes the user’s
+        current account and role assignments and preserves the required details in its audit table.
+
+
+        **Request:** employeeId is in the URI. Send the original Workday/VNDLY terminatedAt in the JSON body, or
+        null when the source timestamp is unavailable. For example: `DELETE /api/v1/accounts/WU100482/terminate`.
+
+
+        - **Check first:** iPass calls Get user account. On 200, call this API for final termination. On 404, there
+        is no current account to terminate; do not create one.
+
+        - **Delete and audit:** record the employee identity, saved profile, role assignments, source terminatedAt
+        and Pharos-generated processedAt in the audit table, then delete the current account and its assignments.
+        Save the audit entry and deletion in one transaction; if either fails, neither change is committed.
+
+        - **Scope:** terminate only the specified employee’s account and role assignments. The account may be ENABLED
+        or DISABLED.
+
+        - **After termination:** Get user account returns 404 and List user accounts excludes the user. Update user
+        details, Add role and Enable cannot restore the deleted account.
+
+        - **Return later (rehired):** iPass must call Create account with current ACTIVE employee details and newly
+        approved full role details. Old role assignments are not restored automatically.
+
+        - **Timestamp and retry:** terminatedAt is the source effective time supplied by iPass; processedAt is when
+        Pharos committed termination. For a source termination at 1 PM and a daily batch reaching Pharos at 11 PM,
+        preserve both times. Missing source time is returned as null, never replaced by processing time. Repeating
+        deletion for a known terminated account returns success with the originally recorded timestamps and creates
+        no duplicate termination audit entry. An employeeId with no current account or previous termination record
+        returns 404.
+
+
+        iPass owns the timing of its final termination instruction, including any grace period. Pharos processes
+        deletion when the instruction is received. iPass manages Okta membership separately.'
+      parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TerminateAccountRequest'
+            examples:
+              knownTime:
+                summary: Original Workday/VNDLY termination time
+                value:
+                  terminatedAt: '2026-12-30T18:00:00Z'
+              unknownTime:
+                summary: Source termination timestamp unavailable
+                value:
+                  terminatedAt: null
+      responses:
+        '200':
+          description: Account and assignments deleted with the audit record saved, or the same recorded deletion
+            acknowledged.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerminateAccountResult'
+              examples:
+                terminated:
+                  summary: Account terminated
+                  value:
+                    employeeId: WU100482
+                    terminatedAt: '2026-12-30T18:00:00Z'
+                    processedAt: '2026-12-31T04:00:02Z'
+                    status: SUCCESS
+                unknownSourceTime:
+                  summary: Source termination timestamp unavailable
+                  value:
+                    employeeId: CNT200731
+                    terminatedAt: null
+                    processedAt: '2026-12-31T04:00:02Z'
+                    status: SUCCESS
+        '400':
+          description: Invalid employeeId or terminatedAt timestamp. No changes are applied.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidEmployeeId:
+                  summary: Invalid employee identifier
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 400
+                    code: INVALID_REQUEST
+                    message: employeeId must not be blank or have surrounding whitespace.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '404':
+          description: No current account or previous termination record exists for this employeeId.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unknownAccount:
+                  summary: Unknown employee account
+                  value:
+                    timestamp: '2026-12-15T14:00:00Z'
+                    status: 404
+                    code: NOT_FOUND
+                    message: No current account or previous termination record exists for employeeId WU999999.
+                    correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/audit-events:
+    get:
+      tags:
+      - Pharos internal audit
+      operationId: listAuditEvents
+      summary: List audit events (Pharos internal only)
+      description: '**Internal Pharos API — not part of the iPass connector.** Included here so the iPass team can
+        review how Pharos retains evidence of applied changes. Only an authorized Pharos support/audit identity
+        with audit-read permission may call it. An iPass integration credential does not grant audit access.
+
+
+        - **History:** automatically record committed account creation, profile updates, role changes, enable/disable
+        and termination. Save the audit entry and the business change in one transaction; if either fails, neither
+        is committed. Rejected requests and requests that make no changes do not create successful-change audit
+        entries.
+
+        - **Evidence:** return the action, authenticated calling service, request correlation ID and full before/after
+        account snapshots, including the role details at that time. iPass remains the source for approval evidence;
+        the API caller is not the approver.
+
+        - **Timestamps:** effectiveAt preserves the relevant original source time when supplied; processedAt records
+        when Pharos committed the change. Unknown source times remain null. For account creation, effectiveAt is
+        the supplied employeeUpdatedAt; each role’s assignedAt remains in its snapshot.
+
+        - **Termination and rehire:** history is retained after deletion. A fresh account has a new accountLifecycleId
+        under the same employeeId, with only the newly approved roles. This identifier is generated by Pharos; iPass
+        does not pass it.
+
+        - **Reading:** employeeId is an optional filter. Return newest events first by processedAt, then eventId,
+        both descending. Use page and size; continue while hasNext is true. No history returns 200 with auditEvents=[],
+        including for an unknown employee. No current-account lookup is required.
+
+
+        Audit records cannot be created, edited or deleted through this API. Snapshots contain employee data and
+        are available only to authorized internal users. The example shows the retained termination snapshot with
+        KYC and BKYC, followed by rehire with only KYC.'
+      parameters:
+      - $ref: '#/components/parameters/AuditEmployeeId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '200':
+          description: Page of retained audit events, including history for terminated accounts.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+              examples:
+                terminationAndRehire:
+                  summary: Termination retained; rehire starts a new lifecycle with only KYC
+                  value:
+                    auditEvents:
+                    - eventId: 46871f05-c302-4c2b-85cb-b615bf2dc6af
+                      accountLifecycleId: e7864321-75a0-4b19-b261-e3c96609040f
+                      employeeId: WU100482
+                      action: ACCOUNT_CREATED
+                      effectiveAt: '2027-01-04T13:00:00Z'
+                      processedAt: '2027-01-04T14:00:02Z'
+                      performedBy: ipass-service
+                      correlationId: 46871f05-c302-4c2b-85cb-b615bf2dc6af
+                      before: null
+                      after:
+                        employeeId: WU100482
+                        oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                        sourceSystem: WORKDAY
+                        firstName: PharosUser
+                        middleName: null
+                        lastName: Example
+                        email: pharos.user@example.com
+                        employmentStatus: ACTIVE
+                        hireDate: '2026-12-01'
+                        terminationDate: null
+                        employeeClass: Employee
+                        supplier: null
+                        companyName: Western Union
+                        country: USA
+                        businessUnit: North America
+                        city: Denver
+                        employeeUpdatedAt: '2027-01-04T13:00:00Z'
+                        employeeLastSyncedAt: '2027-01-04T14:00:00Z'
+                        manager:
+                          employeeId: WU100210
+                          firstName: Maya
+                          middleName: R
+                          lastName: Patel
+                        jobDetails:
+                          department: Financial Crime Compliance
+                          jobCode: 2726T
+                          jobTitle: Senior Analyst AML Compliance
+                          jobFamilyGroup: Compliance
+                          jobFamily: AML/CPCE Compliance Global Operations
+                        iPassRoles:
+                        - entitlementValue: 00gh35t89786thgf
+                          entitlementType: roles
+                          displayName: KYC_ANALYST_QA
+                          roleDescription: KYC Analyst access in Pharos QA
+                          isPharosGroup: true
+                          isAvailableForRequest: true
+                          isPrivileged: false
+                          assignedAt: '2027-01-04T13:30:00Z'
+                        accountStatus: ENABLED
+                        statusChangedAt: '2027-01-04T14:00:02Z'
+                    - eventId: 4a8c1d4b-ab68-4d73-9029-6f6bf950c092
+                      accountLifecycleId: 83a40a13-d354-492e-9d85-cf47c3698e81
+                      employeeId: WU100482
+                      action: ACCOUNT_TERMINATED
+                      effectiveAt: '2026-12-30T18:00:00Z'
+                      processedAt: '2026-12-31T04:00:02Z'
+                      performedBy: ipass-service
+                      correlationId: 4a8c1d4b-ab68-4d73-9029-6f6bf950c092
+                      before:
+                        employeeId: WU100482
+                        oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+                        sourceSystem: WORKDAY
+                        firstName: PharosUser
+                        middleName: null
+                        lastName: Example
+                        email: pharos.user@example.com
+                        employmentStatus: ACTIVE
+                        hireDate: '2026-12-01'
+                        terminationDate: null
+                        employeeClass: Employee
+                        supplier: null
+                        companyName: Western Union
+                        country: USA
+                        businessUnit: North America
+                        city: Denver
+                        employeeUpdatedAt: '2026-12-11T08:00:00Z'
+                        employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                        manager:
+                          employeeId: WU100210
+                          firstName: Maya
+                          middleName: R
+                          lastName: Patel
+                        jobDetails:
+                          department: Financial Crime Compliance
+                          jobCode: 2726T
+                          jobTitle: Senior Analyst AML Compliance
+                          jobFamilyGroup: Compliance
+                          jobFamily: AML/CPCE Compliance Global Operations
+                        iPassRoles:
+                        - entitlementValue: 00gh35t89786thgf
+                          entitlementType: roles
+                          displayName: KYC_ANALYST_QA
+                          roleDescription: KYC Analyst access in Pharos QA
+                          isPharosGroup: true
+                          isAvailableForRequest: true
+                          isPrivileged: false
+                          assignedAt: '2026-12-11T14:00:00Z'
+                        - entitlementValue: 00gbk47m98621pqrs
+                          entitlementType: roles
+                          displayName: BKYC_ANALYST_QA
+                          roleDescription: BKYC Analyst access in Pharos QA
+                          isPharosGroup: true
+                          isAvailableForRequest: true
+                          isPrivileged: false
+                          assignedAt: '2026-12-12T15:00:00Z'
+                        accountStatus: ENABLED
+                        statusChangedAt: '2026-12-11T14:00:02Z'
+                      after: null
+                    page: 0
+                    size: 100
+                    hasNext: false
+                empty:
+                  summary: No audit history
+                  value:
+                    auditEvents: []
+                    page: 0
+                    size: 100
+                    hasNext: false
+      security:
+      - PharosInternalToken: []
+      x-internal: true
+components:
+  securitySchemes:
+    ServiceToken:
+      type: http
+      scheme: bearer
+      description: Configured iPass integration bearer token. Grants account and role operations; does not grant
+        internal audit access. No tokens are embedded in Swagger.
+    PharosInternalToken:
+      type: http
+      scheme: bearer
+      description: Separate configured Pharos audit-read bearer token. Internal read-only access to audit history;
+        does not grant provisioning access.
+  parameters:
+    AuditEmployeeId:
+      name: employeeId
+      in: query
+      required: false
+      description: Filter retained history by employeeId, including terminated accounts and all rehire lifecycles.
+        Omit to list all audit events. Does not require a current account.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^\S(?:.*\S)?$
+        description: Stable source identifier. Preserve case; no surrounding whitespace.
+      example: WU100482
+    EntitlementValue:
+      name: entitlementValue
+      in: path
+      required: true
+      description: Exact alphanumeric entitlementValue supplied by iPass for the role to remove. Preserve case.
+        Send the ID, not a role name such as BKYC_ANALYST_QA.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^[A-Za-z0-9]+$
+        example: 00gh35t89786thgf
+        description: Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it exactly,
+          including case. This ID is separate from displayName.
+      example: 00gbk47m98621pqrs
+    EmployeeId:
+      name: employeeId
+      in: path
+      required: true
+      description: Exact employee or contractor ID used to identify the Pharos account. This is not the Okta account
+        ID.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: ^\S(?:.*\S)?$
+        description: Stable source identifier. Preserve case; no surrounding whitespace.
+      example: WU100482
+    Page:
+      name: page
+      in: query
+      description: Zero-based page number. Start at 0 and increment while hasNext is true.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+      example: 0
+    Size:
+      name: size
+      in: query
+      description: Maximum records per page. Use the same size across pages.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 100
+      example: 100
+  headers:
+    CorrelationId:
+      description: UUID generated by Pharos for this HTTP request. Save it for troubleshooting; each retry receives
+        a new correlation ID.
+      schema:
+        type: string
+        format: uuid
+      example: b40f091e-8df9-4fa7-8a5e-d32845c17737
+  responses:
+    Error400:
+      description: Invalid request parameters. Correct the request before retrying.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error:
+              summary: Error
+              value:
+                timestamp: '2026-12-15T14:00:00Z'
+                status: 400
+                code: INVALID_REQUEST
+                message: page must be zero or greater; size must be between 1 and 500.
+                correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+    Error401:
+      description: Authentication is missing or invalid.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error:
+              summary: Error
+              value:
+                timestamp: '2026-12-15T14:00:00Z'
+                status: 401
+                code: UNAUTHORIZED
+                message: Authentication is missing or invalid.
+                correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+    Error403:
+      description: The calling service is not authorized for this operation.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error:
+              summary: Error
+              value:
+                timestamp: '2026-12-15T14:00:00Z'
+                status: 403
+                code: FORBIDDEN
+                message: The calling service is not authorized for this operation.
+                correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+    Error404:
+      description: No Pharos account exists for this employeeId, or the account was deleted.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error:
+              summary: Error
+              value:
+                timestamp: '2026-12-15T14:00:00Z'
+                status: 404
+                code: NOT_FOUND
+                message: No Pharos account exists for this employeeId, or the account was deleted.
+                correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+    Error500:
+      description: Unexpected server error. Retry later; use X-Correlation-ID when reporting the failure.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/CorrelationId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error:
+              summary: Error
+              value:
+                timestamp: '2026-12-15T14:00:00Z'
+                status: 500
+                code: INTERNAL_SERVER_ERROR
+                message: Unexpected server error. Retry later; use X-Correlation-ID when reporting the failure.
+                correlationId: b40f091e-8df9-4fa7-8a5e-d32845c17737
+  schemas:
+    Manager:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        middleName:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 200
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+      - employeeId
+      - firstName
+      - middleName
+      - lastName
+    JobDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        department:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+        jobCode:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+        jobTitle:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+        jobFamilyGroup:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+        jobFamily:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+      required:
+      - department
+      - jobCode
+      - jobTitle
+      - jobFamilyGroup
+      - jobFamily
+    RoleDefinition:
+      type: object
+      additionalProperties: false
+      properties:
+        entitlementValue:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9]+$
+          example: 00gh35t89786thgf
+          description: Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it
+            exactly, including case. This ID is separate from displayName.
+        entitlementType:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Entitlement attribute supplied by iPass, for example roles.
+          example: roles
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Role display name supplied by iPass, for example KYC_ANALYST_QA. This name is not the entitlementValue.
+          example: KYC_ANALYST_QA
+        roleDescription:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Description of the access granted by this Pharos role.
+          example: KYC Analyst access in Pharos QA
+        isPharosGroup:
+          type: boolean
+          enum:
+          - true
+          description: Identifies a Pharos entitlement; true for this catalog.
+          example: true
+        isAvailableForRequest:
+          type: boolean
+          description: Requestability metadata supplied by iPass. Existing assignments are independent of this flag.
+          example: true
+        isPrivileged:
+          type: boolean
+          description: Privileged-role classification supplied by iPass; not a separate permission grant.
+          example: false
+      description: Shared role definition received from iPass and stored in Pharos. Employee assignment time belongs
+        to AssignedRole, not this catalog record.
+      required:
+      - entitlementValue
+      - entitlementType
+      - displayName
+      - roleDescription
+      - isPharosGroup
+      - isAvailableForRequest
+      - isPrivileged
+      example:
+        entitlementValue: 00gh35t89786thgf
+        entitlementType: roles
+        displayName: KYC_ANALYST_QA
+        roleDescription: KYC Analyst access in Pharos QA
+        isPharosGroup: true
+        isAvailableForRequest: true
+        isPrivileged: false
+    AssignedRole:
+      type: object
+      additionalProperties: false
+      properties:
+        entitlementValue:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9]+$
+          example: 00gh35t89786thgf
+          description: Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it
+            exactly, including case. This ID is separate from displayName.
+        entitlementType:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Entitlement attribute supplied by iPass, for example roles.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Role display name supplied by iPass, for example KYC_ANALYST_QA. This name is not the entitlementValue.
+        roleDescription:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Description of the access granted by this Pharos role.
+        isPharosGroup:
+          type: boolean
+          enum:
+          - true
+          description: Identifies a Pharos entitlement; true for this catalog.
+        isAvailableForRequest:
+          type: boolean
+          description: Requestability metadata supplied by iPass. Existing assignments are independent of this flag.
+        isPrivileged:
+          type: boolean
+          description: Privileged-role classification supplied by iPass; not a separate permission grant.
+        assignedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original time this role assignment became effective in iPass, or null when unavailable. This
+            is not the Pharos processing time.
+      description: Current assigned Pharos role, including its complete definition and original iPass assignment
+        time.
+      required:
+      - entitlementValue
+      - entitlementType
+      - displayName
+      - roleDescription
+      - isPharosGroup
+      - isAvailableForRequest
+      - isPrivileged
+      - assignedAt
+    RoleAssignmentRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        entitlementValue:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9]+$
+          example: 00gh35t89786thgf
+          description: Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it
+            exactly, including case. This ID is separate from displayName.
+        entitlementType:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Entitlement attribute supplied by iPass, for example roles.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Role display name supplied by iPass, for example KYC_ANALYST_QA. This name is not the entitlementValue.
+        roleDescription:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Description of the access granted by this Pharos role.
+        isPharosGroup:
+          type: boolean
+          enum:
+          - true
+          description: Identifies a Pharos entitlement; true for this catalog.
+        isAvailableForRequest:
+          type: boolean
+          description: Requestability metadata supplied by iPass. Existing assignments are independent of this flag.
+        isPrivileged:
+          type: boolean
+          description: Privileged-role classification supplied by iPass; not a separate permission grant.
+        assignedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original time the role assignment became effective in iPass. Omit or send null when unavailable;
+            never substitute batch time or Pharos processing time.
+      description: Complete approved role details supplied by iPass, plus the employee’s assignment time when known.
+        No preloaded Pharos role definition is required.
+      required:
+      - entitlementValue
+      - entitlementType
+      - displayName
+      - roleDescription
+      - isPharosGroup
+      - isAvailableForRequest
+      - isPrivileged
+      example:
+        entitlementValue: 00gbk47m98621pqrs
+        entitlementType: roles
+        displayName: BKYC_ANALYST_QA
+        roleDescription: BKYC Analyst access in Pharos QA
+        isPharosGroup: true
+        isAvailableForRequest: true
+        isPrivileged: false
+        assignedAt: '2026-12-12T15:00:00Z'
+    CreateAccountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        oktaAccountId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Employee’s Okta identity. Unique and immutable after linking; not an Okta group ID.
+        sourceSystem:
+          type: string
+          enum:
+          - WORKDAY
+          - VNDLY
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        middleName:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 200
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        email:
+          type:
+          - string
+          - 'null'
+          format: email
+          maxLength: 254
+          description: Use the supplied business/contact email when available. Do not substitute a home email.
+        employmentStatus:
+          type: string
+          enum:
+          - ACTIVE
+          description: Employment fact supplied by iPass. Current accounts have ACTIVE employment; final termination
+            uses Terminate account and is retained in audit history.
+        hireDate:
+          type: string
+          format: date
+        terminationDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          enum:
+          - null
+          description: Must be null when creating an ACTIVE employee’s account.
+        employeeClass:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Source employee classification, for example Employee or Contractor.
+        supplier:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+          description: Required and must be nonblank when sourceSystem is VNDLY and employeeClass is Contractor.
+            Otherwise optional and may be null.
+        companyName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        country:
+          type: string
+          minLength: 1
+          maxLength: 200
+        businessUnit:
+          type: string
+          minLength: 1
+          maxLength: 200
+        city:
+          type: string
+          minLength: 1
+          maxLength: 200
+        employeeUpdatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original time these employee details were last changed in Workday/VNDLY, passed through iPass.
+            Use null when unavailable; do not use the batch time as a substitute.
+        employeeLastSyncedAt:
+          type: string
+          format: date-time
+          description: When iPass last refreshed this employee snapshot from Workday/VNDLY. This is the refresh/batch
+            time, not the original employee-change time.
+        manager:
+          $ref: '#/components/schemas/Manager'
+        jobDetails:
+          $ref: '#/components/schemas/JobDetails'
+        iPassRoles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RoleAssignmentRequest'
+          description: Complete details of the initial approved roles supplied by iPass. One or more; each entitlementValue
+            must be unique within the request. Pharos saves the shared role definitions and assigns them to the
+            employee.
+      description: iPass supplies the current employee details and complete initial approved role details. Pharos
+        stores this data, sets accountStatus to ENABLED and assigns the supplied roles. This request cannot update
+        an existing account.
+      required:
+      - employeeId
+      - oktaAccountId
+      - sourceSystem
+      - firstName
+      - middleName
+      - lastName
+      - employmentStatus
+      - hireDate
+      - terminationDate
+      - employeeClass
+      - companyName
+      - country
+      - businessUnit
+      - city
+      - employeeLastSyncedAt
+      - manager
+      - jobDetails
+      - iPassRoles
+      allOf:
+      - anyOf:
+        - not:
+            type: object
+            required:
+            - sourceSystem
+            - employeeClass
+            properties:
+              sourceSystem:
+                type: string
+                enum:
+                - VNDLY
+              employeeClass:
+                type: string
+                enum:
+                - Contractor
+        - type: object
+          required:
+          - supplier
+          properties:
+            supplier:
+              type: string
+              minLength: 1
+              maxLength: 300
+              pattern: \S
+              description: Contractor supplier name.
+      example:
+        employeeId: WU100482
+        oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+        sourceSystem: WORKDAY
+        firstName: PharosUser
+        middleName: null
+        lastName: Example
+        email: pharos.user@example.com
+        employmentStatus: ACTIVE
+        hireDate: '2026-12-01'
+        terminationDate: null
+        employeeClass: Employee
+        supplier: null
+        companyName: Western Union
+        country: USA
+        businessUnit: North America
+        city: Denver
+        employeeUpdatedAt: '2026-12-11T08:00:00Z'
+        employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+        manager:
+          employeeId: WU100210
+          firstName: Maya
+          middleName: R
+          lastName: Patel
+        jobDetails:
+          department: Financial Crime Compliance
+          jobCode: 2726T
+          jobTitle: Senior Analyst AML Compliance
+          jobFamilyGroup: Compliance
+          jobFamily: AML/CPCE Compliance Global Operations
+        iPassRoles:
+        - entitlementValue: 00gh35t89786thgf
+          entitlementType: roles
+          displayName: KYC_ANALYST_QA
+          roleDescription: KYC Analyst access in Pharos QA
+          isPharosGroup: true
+          isAvailableForRequest: true
+          isPrivileged: false
+          assignedAt: '2026-12-11T14:00:00Z'
+    CreateAccountResult:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        status:
+          type: string
+          enum:
+          - SUCCESS
+      description: New Pharos account created as ENABLED with its initial approved roles.
+      required:
+      - employeeId
+      - status
+    RemoveRoleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        removedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original effective role-removal time supplied by iPass. Use null when unavailable. Pharos
+            records its processing time separately.
+      description: Source details for the role removal. Employee and role identifiers are in the URI.
+      required:
+      - removedAt
+    AccountStatusRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accountStatus:
+          type: string
+          enum:
+          - DISABLED
+          - ENABLED
+          description: Desired Pharos access status. DISABLED retains the user and roles; ENABLED allows access
+            through current roles.
+        statusEffectiveAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original effective enable/disable time from the iPass lifecycle instruction. Use null when
+            unavailable. This is separate from when Pharos changes access.
+      description: Account status instruction and its source effective time. employeeId is in the URI.
+      required:
+      - accountStatus
+      - statusEffectiveAt
+    TerminateAccountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        terminatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Actual effective termination timestamp in Workday/VNDLY, supplied through iPass. Use null
+            when unavailable. Do not substitute the batch or Pharos processing time.
+      description: Source termination details supplied by iPass. employeeId is in the URI.
+      required:
+      - terminatedAt
+    TerminateAccountResult:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        terminatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Actual effective termination timestamp from Workday/VNDLY, passed through iPass and normalized
+            to UTC. Null if the source did not supply a timestamp. Never populated from the batch or Pharos processing
+            time.
+        processedAt:
+          type: string
+          format: date-time
+          description: UTC time Pharos committed the termination and its audit record. A retry for that recorded
+            termination returns the original processing time.
+        status:
+          type: string
+          enum:
+          - SUCCESS
+      description: The current Pharos account and its role assignments have been deleted. The termination audit
+        record is retained.
+      required:
+      - employeeId
+      - terminatedAt
+      - processedAt
+      - status
+    UpdateAccountRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sourceSystem:
+          type: string
+          enum:
+          - WORKDAY
+          - VNDLY
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        middleName:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 200
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        email:
+          type:
+          - string
+          - 'null'
+          format: email
+          maxLength: 254
+          description: Use the supplied business/contact email when available. Do not substitute a home email.
+        employmentStatus:
+          type: string
+          enum:
+          - ACTIVE
+          description: Employment fact supplied by iPass. Current accounts have ACTIVE employment; final termination
+            uses Terminate account and is retained in audit history.
+        hireDate:
+          type: string
+          format: date
+        terminationDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          enum:
+          - null
+          description: Must be null for a current ACTIVE employee. Termination is handled through Terminate account,
+            not a profile update.
+        employeeClass:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Source employee classification, for example Employee or Contractor.
+        supplier:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+          description: Required field. Must be nonblank when sourceSystem is VNDLY and employeeClass is Contractor;
+            otherwise it may be null.
+        companyName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        country:
+          type: string
+          minLength: 1
+          maxLength: 200
+        businessUnit:
+          type: string
+          minLength: 1
+          maxLength: 200
+        city:
+          type: string
+          minLength: 1
+          maxLength: 200
+        employeeUpdatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original time these employee details were last changed in Workday/VNDLY, passed through iPass.
+            Use null when unavailable; do not use the batch time as a substitute.
+        employeeLastSyncedAt:
+          type: string
+          format: date-time
+          description: When iPass last refreshed this employee snapshot from Workday/VNDLY. This is the refresh/batch
+            time, not the original employee-change time.
+        manager:
+          $ref: '#/components/schemas/Manager'
+        jobDetails:
+          $ref: '#/components/schemas/JobDetails'
+      description: Complete updated employee profile supplied by iPass. Every listed field is required, including
+        unchanged fields. Use null for unavailable nullable values. Replaces the saved employee profile; partial
+        updates are rejected.
+      required:
+      - sourceSystem
+      - firstName
+      - middleName
+      - lastName
+      - email
+      - employmentStatus
+      - hireDate
+      - terminationDate
+      - employeeClass
+      - supplier
+      - companyName
+      - country
+      - businessUnit
+      - city
+      - employeeUpdatedAt
+      - employeeLastSyncedAt
+      - manager
+      - jobDetails
+      allOf:
+      - anyOf:
+        - not:
+            type: object
+            required:
+            - sourceSystem
+            - employeeClass
+            properties:
+              sourceSystem:
+                type: string
+                enum:
+                - VNDLY
+              employeeClass:
+                type: string
+                enum:
+                - Contractor
+        - type: object
+          required:
+          - supplier
+          properties:
+            supplier:
+              type: string
+              minLength: 1
+              maxLength: 300
+              pattern: \S
+              description: Contractor supplier name.
+      example:
+        sourceSystem: WORKDAY
+        firstName: PharosUser
+        middleName: null
+        lastName: Example
+        email: pharos.user@example.com
+        employmentStatus: ACTIVE
+        hireDate: '2026-12-01'
+        terminationDate: null
+        employeeClass: Employee
+        supplier: null
+        companyName: Western Union
+        country: USA
+        businessUnit: North America
+        city: New York
+        employeeUpdatedAt: '2026-12-15T08:00:00Z'
+        employeeLastSyncedAt: '2026-12-15T14:00:00Z'
+        manager:
+          employeeId: WU100210
+          firstName: Maya
+          middleName: R
+          lastName: Patel
+        jobDetails:
+          department: Financial Crime Compliance
+          jobCode: 2726T
+          jobTitle: Senior Analyst AML Compliance
+          jobFamilyGroup: Compliance
+          jobFamily: AML/CPCE Compliance Global Operations
+    UpdateAccountResult:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        status:
+          type: string
+          enum:
+          - SUCCESS
+      description: Employee details saved successfully; roles and account status are unchanged.
+      required:
+      - employeeId
+      - status
+    AccountStatusResult:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        accountStatus:
+          type: string
+          enum:
+          - DISABLED
+          - ENABLED
+        statusChangedAt:
+          type: string
+          format: date-time
+          description: UTC server time recorded by Pharos when this account’s status last changed. Set during creation
+            and actual enable/disable changes. An unchanged status or rejected request leaves it unchanged.
+        status:
+          type: string
+          enum:
+          - SUCCESS
+      description: The account has the requested status. statusChangedAt is when Pharos actually changed access.
+        Any source statusEffectiveAt supplied by iPass is recorded separately in audit. Current role assignments
+        are retained.
+      required:
+      - employeeId
+      - accountStatus
+      - statusChangedAt
+      - status
+    RoleAssignmentResult:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        entitlementValue:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9]+$
+          example: 00gh35t89786thgf
+          description: Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it
+            exactly, including case. This ID is separate from displayName.
+        status:
+          type: string
+          enum:
+          - SUCCESS
+      description: The requested add or remove operation completed for this employee and entitlementValue.
+      required:
+      - employeeId
+      - entitlementValue
+      - status
+    Account:
+      type: object
+      additionalProperties: false
+      properties:
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        oktaAccountId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Employee’s Okta identity. Unique and immutable after linking; not an Okta group ID.
+        sourceSystem:
+          type: string
+          enum:
+          - WORKDAY
+          - VNDLY
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        middleName:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 200
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        email:
+          type:
+          - string
+          - 'null'
+          format: email
+          maxLength: 254
+          description: Use the supplied business/contact email when available. Do not substitute a home email.
+        employmentStatus:
+          type: string
+          enum:
+          - ACTIVE
+          description: Employment fact supplied by iPass. Current accounts have ACTIVE employment; final termination
+            uses Terminate account and is retained in audit history.
+        hireDate:
+          type: string
+          format: date
+        terminationDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        employeeClass:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Source employee classification, for example Employee or Contractor.
+        supplier:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 300
+          description: Required and must be nonblank when sourceSystem is VNDLY and employeeClass is Contractor.
+            Otherwise optional and may be null.
+        companyName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        country:
+          type: string
+          minLength: 1
+          maxLength: 200
+        businessUnit:
+          type: string
+          minLength: 1
+          maxLength: 200
+        city:
+          type: string
+          minLength: 1
+          maxLength: 200
+        employeeUpdatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Original time these employee details were last changed in Workday/VNDLY, passed through iPass.
+            Use null when unavailable; do not use the batch time as a substitute.
+        employeeLastSyncedAt:
+          type: string
+          format: date-time
+          description: When iPass last refreshed this employee snapshot from Workday/VNDLY. This is the refresh/batch
+            time, not the original employee-change time.
+        manager:
+          $ref: '#/components/schemas/Manager'
+        jobDetails:
+          $ref: '#/components/schemas/JobDetails'
+        accountStatus:
+          type: string
+          enum:
+          - ENABLED
+          - DISABLED
+          description: ENABLED allows account use; DISABLED blocks access while retaining assigned roles.
+        statusChangedAt:
+          type: string
+          format: date-time
+          description: UTC server time recorded by Pharos when this account’s status last changed. Set during creation
+            and actual enable/disable changes. An unchanged status or rejected request leaves it unchanged.
+        iPassRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignedRole'
+          description: Current assigned roles with full metadata. Retained on disabled accounts. Empty when no roles
+            are assigned; historical removals are excluded.
+      description: Saved employee details and approved role details received from iPass, with the accountStatus
+        managed by Pharos. Both account-read APIs use this structure. Nullable fields are returned as null when
+        unavailable.
+      required:
+      - employeeId
+      - oktaAccountId
+      - sourceSystem
+      - firstName
+      - middleName
+      - lastName
+      - email
+      - employmentStatus
+      - hireDate
+      - terminationDate
+      - employeeClass
+      - supplier
+      - companyName
+      - country
+      - businessUnit
+      - city
+      - employeeUpdatedAt
+      - employeeLastSyncedAt
+      - manager
+      - jobDetails
+      - accountStatus
+      - statusChangedAt
+      - iPassRoles
+      allOf:
+      - anyOf:
+        - not:
+            type: object
+            required:
+            - sourceSystem
+            - employeeClass
+            properties:
+              sourceSystem:
+                type: string
+                enum:
+                - VNDLY
+              employeeClass:
+                type: string
+                enum:
+                - Contractor
+        - type: object
+          required:
+          - supplier
+          properties:
+            supplier:
+              type: string
+              minLength: 1
+              maxLength: 300
+              pattern: \S
+              description: Contractor supplier name.
+    AccountPage:
+      type: object
+      additionalProperties: false
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+          description: User accounts on this page, ordered by employeeId ascending. Empty when no accounts match
+            the page.
+        page:
+          type: integer
+          minimum: 0
+          description: Requested zero-based page number.
+        size:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Requested maximum accounts per page; accounts may contain fewer records.
+        hasNext:
+          type: boolean
+          description: If true, request page + 1 using the same size.
+      required:
+      - accounts
+      - page
+      - size
+      - hasNext
+    RolePage:
+      type: object
+      additionalProperties: false
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleDefinition'
+          description: Role definitions received from iPass and stored in Pharos, ordered by entitlementValue ascending.
+            Includes known roles with no current assigned users and non-requestable roles.
+        page:
+          type: integer
+          minimum: 0
+          description: Requested zero-based page number.
+        size:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Requested maximum roles per page; roles may contain fewer records.
+        hasNext:
+          type: boolean
+          description: If true, request page + 1 using the same size.
+      required:
+      - roles
+      - page
+      - size
+      - hasNext
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+          format: uuid
+      required:
+      - timestamp
+      - status
+      - code
+      - message
+      - correlationId
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: Unique audit-record identifier generated by Pharos.
+        accountLifecycleId:
+          type: string
+          format: uuid
+          description: Pharos-generated identifier for one account lifecycle. Rehire after termination starts a
+            new lifecycle; employeeId remains the same. Read-only tracking value, not an iPass request parameter.
+        employeeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^\S(?:.*\S)?$
+          description: Stable source identifier. Preserve case; no surrounding whitespace.
+        action:
+          type: string
+          enum:
+          - ACCOUNT_CREATED
+          - PROFILE_UPDATED
+          - ROLE_ADDED
+          - ROLE_UPDATED
+          - ROLE_REMOVED
+          - ACCOUNT_DISABLED
+          - ACCOUNT_ENABLED
+          - ACCOUNT_TERMINATED
+          description: Change recorded by Pharos. ROLE_UPDATED records a change to existing role metadata without
+            a new assignment.
+        effectiveAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 'Original effective time supplied by iPass for this change: employeeUpdatedAt for create/profile
+            updates, assignedAt for role addition, removedAt for removal, statusEffectiveAt for status, or terminatedAt
+            for termination. Null when unavailable; never replaced by batch or processing time.'
+        processedAt:
+          type: string
+          format: date-time
+          description: UTC time Pharos committed this change and its audit record.
+        performedBy:
+          type: string
+          minLength: 1
+          example: ipass-service
+          description: Authenticated calling service recorded by Pharos, not supplied in the request body. Identifies
+            the API caller, not the person who approved access in iPass.
+        correlationId:
+          type: string
+          format: uuid
+          description: Pharos request correlation ID for tracing the change.
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/Account'
+          - type: 'null'
+          description: Complete account snapshot immediately before the change, including role metadata at that
+            time. Null for account creation.
+        after:
+          anyOf:
+          - $ref: '#/components/schemas/Account'
+          - type: 'null'
+          description: Complete account snapshot immediately after the change. Null for termination because the
+            current account is deleted. Snapshots are retained historical values, not joins to the current account
+            or role catalog.
+      description: Immutable record of a committed Pharos change. Saved in the same transaction as the change; retained
+        after account termination and rehire. Internal Pharos use only.
+      required:
+      - eventId
+      - accountLifecycleId
+      - employeeId
+      - action
+      - effectiveAt
+      - processedAt
+      - performedBy
+      - correlationId
+      - before
+      - after
+      example:
+        eventId: 4a8c1d4b-ab68-4d73-9029-6f6bf950c092
+        accountLifecycleId: 83a40a13-d354-492e-9d85-cf47c3698e81
+        employeeId: WU100482
+        action: ACCOUNT_TERMINATED
+        effectiveAt: '2026-12-30T18:00:00Z'
+        processedAt: '2026-12-31T04:00:02Z'
+        performedBy: ipass-service
+        correlationId: 4a8c1d4b-ab68-4d73-9029-6f6bf950c092
+        before:
+          employeeId: WU100482
+          oktaAccountId: 00u8k3m5n7P2qRsTu0h7
+          sourceSystem: WORKDAY
+          firstName: PharosUser
+          middleName: null
+          lastName: Example
+          email: pharos.user@example.com
+          employmentStatus: ACTIVE
+          hireDate: '2026-12-01'
+          terminationDate: null
+          employeeClass: Employee
+          supplier: null
+          companyName: Western Union
+          country: USA
+          businessUnit: North America
+          city: Denver
+          employeeUpdatedAt: '2026-12-11T08:00:00Z'
+          employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+          manager:
+            employeeId: WU100210
+            firstName: Maya
+            middleName: R
+            lastName: Patel
+          jobDetails:
+            department: Financial Crime Compliance
+            jobCode: 2726T
+            jobTitle: Senior Analyst AML Compliance
+            jobFamilyGroup: Compliance
+            jobFamily: AML/CPCE Compliance Global Operations
+          iPassRoles:
+          - entitlementValue: 00gh35t89786thgf
+            entitlementType: roles
+            displayName: KYC_ANALYST_QA
+            roleDescription: KYC Analyst access in Pharos QA
+            isPharosGroup: true
+            isAvailableForRequest: true
+            isPrivileged: false
+            assignedAt: '2026-12-11T14:00:00Z'
+          - entitlementValue: 00gbk47m98621pqrs
+            entitlementType: roles
+            displayName: BKYC_ANALYST_QA
+            roleDescription: BKYC Analyst access in Pharos QA
+            isPharosGroup: true
+            isAvailableForRequest: true
+            isPrivileged: false
+            assignedAt: '2026-12-12T15:00:00Z'
+          accountStatus: ENABLED
+          statusChangedAt: '2026-12-11T14:00:02Z'
+        after: null
+    AuditEventPage:
+      type: object
+      additionalProperties: false
+      properties:
+        auditEvents:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+          description: Retained audit events, newest processedAt first; eventId descending breaks ties.
+        page:
+          type: integer
+          minimum: 0
+          description: Requested zero-based page number.
+        size:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: Requested maximum audit events per page.
+        hasNext:
+          type: boolean
+          description: If true, request page + 1 using the same size.
+      required:
+      - auditEvents
+      - page
+      - size
+      - hasNext

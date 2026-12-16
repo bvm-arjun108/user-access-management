@@ -1,4 +1,6 @@
 spring:
+  security:
+    enabled: false # Local testing; set true to require API bearer tokens.
   application:
     name: pharos-uam
   main:
@@ -9,7 +11,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5440/uam
     username: uam
-    password: uamLocal
+    password: "M7kzZ_tnDXAdJA-05vop51qg9cRJuCAexW88KUaLPlRCwE9cmfyrOKuQF2pxnhVq"
     hikari:
       maximum-pool-size: 10
       minimum-idle: 1
@@ -23,16 +25,16 @@ spring:
         default_schema: pharos_uam
         jdbc:
           time_zone: UTC
-  sql:
-    init:
-      mode: never
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+      fail-on-trailing-tokens: true
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
-  port: ${SERVER_PORT:8082}
+  port: ${SERVER_PORT:8083}
   shutdown: graceful
+  tomcat:
+    max-http-form-post-size: 2MB
 management:
   endpoints:
     web:
@@ -47,9 +49,22 @@ springdoc:
     url: /openapi/ipass.json
     disable-swagger-default-url: true
     display-request-duration: true
+    persist-authorization: false
+uam:
+  security:
+    integration-token: "UAGXl3-MiL7jygv7bgyvrrH9BinHQ4pr4vzd_lQJEL6L-qO9JaQ5eekGvVLTZDCx"
+    audit-token: "-0wFXlyKVbJJZkqcCBP2-JX9WEsLbICu_rGWCEG0eLsOani7Uu2cfjWchVgDPXY-"
 logging:
+  file:
+    name: logs/pharos-uam.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 100MB
   pattern:
-    level: "%5p [correlationId=%X{correlationId}]"
+    level: "%5p [correlationId=%X{correlationId:-none} method=%X{httpMethod:-none} caller=%X{caller:-system}]"
   level:
     com.wu.pharos.uam: INFO
     org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.error: OFF

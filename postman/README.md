@@ -1,13 +1,20 @@
-# Postman
+# Pharos UAM Postman collection
 
-Import the collection and Local environment. No token is required.
+1. In Postman, choose **Import → Files** and select `Pharos-UAM.postman_collection.json`.
+2. Open the collection’s **Variables**. `baseUrl` matches the current local application port; change it if your server runs elsewhere.
+3. With `spring.security.enabled=false`, leave both token variables blank. No Postman environment file or authorization setup is needed.
+4. Open a request and select **Send**. Full JSON request bodies, saved response examples and response checks are included.
 
-Run the collection in order against http://localhost:8082. The first request creates fresh employee/event IDs. It covers provisioning, role changes, retries, termination, correction, and rehire.
+The collection covers all 10 API operations, with separate employee/contractor examples, enable/disable examples and the optional role display-name filter:
 
-CLI: `newman run postman/Pharos-UAM.postman_collection.json -e postman/Local.postman_environment.json`.
+```http
+GET {{baseUrl}}/api/v1/accounts?roleDisplayName={{roleDisplayName}}&page={{page}}&size={{pageSize}}
+```
 
-Collection-level checks verify X-Correlation-ID on every response and matching correlationId in error bodies.
+Match display names exactly, including case. Read subsequent pages while `hasNext=true`. Matching accounts include their full profile and every assigned role, including disabled accounts.
 
-The internal employee GET returns `employee` and `assignments`. The collection also checks one unique Okta ID per employee, rejects identity changes, and verifies role changes do not affect another employee.
+For a walkthrough, execute requests individually: **Get employee account → Create employee account if 404 → Add BKYC role → List accounts by role display name → Update employee profile → Disable → Enable → Remove BKYC role → Terminate → Read employee audit history**. Creation rejects an existing account; termination deletes the current account and assignments. Audit remains available afterward. Contractor examples use a separate employee ID and include supplier.
 
-Incoming roles may include optional assignedAt from iPass; assignmentStatus is not sent. Internal assignment reads show firstObservedAt/removalObservedAt and the opening/closing event IDs. Event lookup returns the original payload for audit.
+When `spring.security.enabled=true`, set the local Postman value of `integrationToken` for account/role operations and `auditToken` for internal audit. The pre-request script selects the appropriate token; blank values send no Authorization header. Keep real tokens out of exported collections.
+
+Timestamp examples are fictional original source times. Change them to the actual source times, or JSON `null` where the API allows an unknown time. Identity, role IDs, display name, base URL and pagination are collection variables. No application code or database changes are required to import this collection.

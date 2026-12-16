@@ -1,0 +1,45 @@
+{
+  "employeeId": "WU100482",
+  "oktaAccountId": "00u8k3m5n7P2qRsTu0h7",
+  "sourceSystem": "WORKDAY",
+  "firstName": "PharosUser",
+  "middleName": null,
+  "lastName": "Example",
+  "email": "pharos.user@example.com",
+  "employmentStatus": "ACTIVE",
+  "hireDate": "2026-12-01",
+  "terminationDate": null,
+  "employeeClass": "Employee",
+  "supplier": null,
+  "companyName": "Western Union",
+  "country": "USA",
+  "businessUnit": "North America",
+  "city": "Denver",
+  "employeeUpdatedAt": "2026-12-11T08:00:00Z",
+  "employeeLastSyncedAt": "2026-12-11T14:00:00Z",
+  "manager": {
+    "employeeId": "WU100210",
+    "firstName": "Maya",
+    "middleName": "R",
+    "lastName": "Patel"
+  },
+  "jobDetails": {
+    "department": "Financial Crime Compliance",
+    "jobCode": "2726T",
+    "jobTitle": "Senior Analyst AML Compliance",
+    "jobFamilyGroup": "Compliance",
+    "jobFamily": "AML/CPCE Compliance Global Operations"
+  },
+  "iPassRoles": [
+    {
+      "entitlementValue": "00gh35t89786thgf",
+      "entitlementType": "roles",
+      "displayName": "KYC_ANALYST_QA",
+      "roleDescription": "KYC Analyst access in Pharos QA",
+      "isPharosGroup": true,
+      "isAvailableForRequest": true,
+      "isPrivileged": false,
+      "assignedAt": "2026-12-11T14:00:00Z"
+    }
+  ]
+}

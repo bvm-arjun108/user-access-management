@@ -1,104 +1,91 @@
-# Pharos User Access Management
+# Pharos UAM
 
-Java 21 · Spring Boot · Maven · PostgreSQL · Spring Data JPA
+The iPass provisioning API for Pharos. Java 21, Spring Boot 4, Spring Data JPA and PostgreSQL 16. iPass supplies employee details and complete approved roles; Pharos stores and enforces the account state. Okta membership remains with iPass.
 
-## Run
+## Run locally
+
+Prerequisites: **Java 21, Maven and PostgreSQL 16**. Docker is only needed if you use the included local PostgreSQL container.
+
+Local database settings are configured directly in `docker-compose.yml` and `src/main/resources/application.yml`. Matching local values are already provided; no additional configuration file is required.
+
+Start local PostgreSQL if it is not already running:
 
 ```bash
-docker compose up -d
+docker compose up
+```
+
+In another terminal, run the Spring Boot application:
+
+```bash
 mvn spring-boot:run
 ```
 
-PostgreSQL runs all `ddl/*.sql` files in filename order when creating the database. There is one create script for the four tables. No upgrade scripts, migration tools, authentication, or special Spring profile are required.
+Open **http://127.0.0.1:8082/swagger-ui.html**. Docker initializes the schema and tables from `ddl/01_create_schema.sql` when the database volume is first created. For an existing PostgreSQL instance, run that SQL file once, update the datasource settings in `application.yml`, and skip Docker. Existing Docker volumes keep their data; initialization scripts are not rerun on each restart.
 
-After editing the schema, recreate the development database:
+Local testing has `spring.security.enabled: false` in `application.yml`, so Swagger calls work without **Authorize**, including the internal audit demonstration. MDC logs and audit entries identify these calls as `local-test`.
 
-```bash
-docker compose down -v
-docker compose up -d
-```
+Set `spring.security.enabled: true` and restart to require bearer tokens. This is an application-defined switch, wired into the security configuration. When enabled, all API calls require authentication, including GET. In Swagger **Authorize**, paste the token value only (without the `Bearer ` prefix). Use `uam.security.integration-token` for `ServiceToken` and the separate `uam.security.audit-token` for `PharosInternalToken`. If the flag is omitted, security defaults to enabled. Use Swagger and the [request examples](docs/scenarios.md) to create demo data.
 
-This removes the local database data and rebuilds the schema. A normal restart keeps existing data and does not rerun initialization scripts.
+### Request logs and tracing
 
-| Setting | Default |
-| --- | --- |
-| Database | uam |
-| Username | uam |
-| Password | uamLocal |
-| PostgreSQL port | 5440 |
-| API port | 8082 |
+Logs appear in the Spring Boot console and `logs/pharos-uam.log` relative to the application's working directory. Log files rotate at 10 MB, with up to seven days of history and a 100 MB archive cap.
 
-- Swagger: http://localhost:8082/swagger-ui.html
-- Health: http://localhost:8082/actuator/health
-- Postman requests: `postman/`
-- Startup DDL: `ddl/01_create_schema.sql`
-- Data model guide: [docs/data-model.md](docs/data-model.md)
-- ER diagram: [PNG](docs/pharos-uam-erd.png) · [draw.io](docs/pharos-uam.drawio)
-- Internal scenarios: [docs/scenarios.md](docs/scenarios.md)
+Every request gets a Pharos-generated `X-Correlation-ID`. SLF4J MDC includes that ID, the HTTP method and the authenticated service caller in application logs. API requests log start, completion, status and duration, including security rejections before a controller runs. The same ID is returned in error responses and saved with successful change audits. MDC is cleared/restored after each request so reused threads cannot mix requests.
 
-The API and database bind to localhost. Compose uses `${VARIABLE:-default}`; Spring configuration uses `${VARIABLE:default}`. Environment variable overrides are listed in `.env.example`. The JVM does not automatically load `.env`; export the same variables when overriding defaults.
+- **401 (security enabled):** no valid bearer credential was supplied. Swagger does not send one until you use **Authorize → ServiceToken**. Use `uam.security.integration-token` from `application.yml` for account/role APIs.
+- **403 (security enabled):** the credential is valid but lacks access; internal audit requires its separate token.
+- **500:** find the response's correlation ID in the log for diagnostic exception types, SQL state and stack frames. Credentials, query strings, request bodies and exception messages containing data are not logged.
 
-## API
+### Run checks
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| POST | /api/v1/ipass/events | Provision, update, or terminate an employee |
-| GET | /api/v1/employees/{employeeId} | Profile and current assignments |
-| GET | /api/v1/ipass/events/{eventId} | Event processing result |
-
-New event: new UUID. Retry: identical UUID and payload. Send complete approved `iPassRoles` for the supplied `oktaAccountId`. Omitted roles are removed for that employee; [] removes all current assignments for that employee. Missing/null role lists are rejected. Active profiles require employeeClass, oktaAccountId, manager details and jobDetails. Termination requires employee identity and TERMINATED status, closes that employee’s current assignments, and takes effect in Pharos when the notification is processed. Product permits delivery within 15 days.
-
-Employee/assignment changes and successful event status commit together. Failures roll back and are recorded separately. Duplicate successful events make no changes. A terminated employee requires an approved USER_PROVISIONED event to restore access.
-
-No eventVersion is used. iPass must preserve employee event order, including retries. Employee and role identifiers must be stable across source systems. No environment request field is supplied. The current API does not derive environment.
-
-Granular permission editing and external session revocation are separate integrations.
-
-## Tests
+Unit tests use JUnit and Mockito with mocked repositories. They do not start Spring Boot or connect to a database.
 
 ```bash
 mvn test
 ```
 
-For HTTP/PostgreSQL integration tests, start the separate disposable test database:
+`mvn verify` also runs formatting and coverage checks.
 
-```bash
-docker compose --profile test up -d --wait postgres-test
-mvn verify
-```
+## APIs
 
-The test database runs the same startup DDL automatically when initialized. Tests truncate only the dedicated database whose name ends in `_test`. They never run DDL against the main database. TEST_DB_URL, TEST_DB_USER and TEST_DB_PASSWORD override test connections. The test database uses temporary storage.
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/accounts` | Complete accounts for daily aggregation; optional roleDisplayName filter |
+| GET | `/api/v1/accounts/{employeeId}` | Existing-account check and full profile |
+| GET | `/api/v1/roles` | Stored full role definitions for aggregation |
+| POST | `/api/v1/accounts` | Create ENABLED account with initial approved roles |
+| PUT | `/api/v1/accounts/{employeeId}/profile` | Replace complete mutable employee profile |
+| POST | `/api/v1/accounts/{employeeId}/roles` | Add one complete role; retain other roles |
+| DELETE | `/api/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one role; JSON body contains removedAt |
+| PUT | `/api/v1/accounts/{employeeId}/status` | Enable/disable; retain profile and roles |
+| DELETE | `/api/v1/accounts/{employeeId}/terminate` | Final deletion with retained audit; JSON body contains terminatedAt |
+| GET | `/api/v1/audit-events` | Pharos internal audit history only |
 
-## Data model
+Import the [Postman collection](postman/Pharos-UAM.postman_collection.json) for complete requests and saved response examples. See the [Postman instructions](postman/README.md); no environment file is required.
 
-Four tables: employee, ipass_role, employee_role_assignment and ipass_event. employee.okta_account_id is unique and nullable; active profiles require it. An established employee/account link cannot be reassigned through ingestion. Entitlements are uniquely identified by entitlementValue. Use iPassRoles for the complete current role list and entitlementValue for each source role.
+Swagger contains the full schemas, rules and examples. Its source of truth is [the served OpenAPI JSON](src/main/resources/static/openapi/ipass.json); [YAML](docs/pharos-uam.openapi.yaml) is the equivalent importable contract.
 
-isAvailableForRequest and isPrivileged are stored role metadata and never activate permissions. isPrivileged is placed at role level under the agreed sample; confirm its source meaning before production integration. Existing entitlement names require review before renaming; displayName, description, flags can update normally.
+## Behavior
 
-Employee class is preserved as source text. Human employee/contractor ingestion still requires a Workday/VNDLY identity and profile. Robot/service-account lifecycle is not implemented by inventing employment data.
+- iPass checks GET account first: 404 → create; 200 → the relevant update, role or status operation. Other errors do not mean the account is absent. Creation independently rejects every existing account and conflicting Okta identity.
+- iPass supplies full role definitions. The stable alphanumeric entitlementValue identifies a role; displayName is its readable name. No preloaded catalog is required. `roleName` and application/environment objects are not accepted.
+- Create/update require ACTIVE employment and a null terminationDate. VNDLY Contractors require a nonblank supplier. PUT profile requires every mutable field, even nullable ones, and does not accept employeeId, oktaAccountId, roles or accountStatus.
+- Repeated add/remove/status operations return success without duplicate assignments or resetting assignedAt/statusChangedAt. Repeated creation returns 400. A successful change and its append-only audit record commit together; rejected and unchanged requests do not create change events.
+- Disable retains roles. Termination deletes the current employee and assignments. Audit snapshots remain. Rehire uses fresh creation and only newly supplied roles; old access is never restored automatically.
+- Original source times remain distinct from iPass snapshot refresh and Pharos processing time. Unknown source times stay null. Pharos normalizes instants to UTC with PostgreSQL microsecond precision.
+- `GET /api/v1/accounts?roleDisplayName=KYC_ANALYST_QA` filters by exact, case-sensitive role display name. Matching accounts appear once, with their full profiles and all assigned roles; disabled accounts are included. No matches returns an empty page. Omit the filter to list all accounts.
+- List accounts/roles use page=0, size=100 (maximum 500), hasNext and stable ID sorting. Account reads contain current assignments only. Audit is newest-first and can be filtered by employeeId, including deleted accounts and earlier lifecycles.
 
-Database setup contains no triggers or stored functions. Optional query indexes are deferred until needed. Only key/uniqueness indexes are retained; updated_at is maintained only by JPA entity lifecycle callbacks when employee or role data changes. Unchanged snapshots do not advance it.
+## Code and data
 
-The application OpenAPI source is `src/main/resources/static/openapi/ipass.json`, served at `/openapi/ipass.json`. The Confluence attachment in `docs/ipass-handoff/` contains only the POST contract and a documentation-only server.
+- `account`: DTOs, controllers, mapping and transactional application service.
+- `audit`: automatic snapshots and the internal read endpoint.
+- `persistence`: JPA entities and Spring Data repositories; two database foreign keys.
+- `config` / `common`: bearer access control, strict JSON, correlation IDs and standard errors.
+- [Data model](docs/data-model.md), [ER diagram](docs/pharos-uam.drawio), [schema](ddl/01_create_schema.sql), [six examples](docs/scenarios.md).
 
-Assignment `first_observed_at` and `removal_observed_at` record when Pharos observed membership changes during successful processing. They are not source grant/revocation dates. Incoming roles may include assignedAt when iPass knows the original grant date; omission/null preserves an existing source date, and a supplied correction updates it. Pharos does not infer this date. Incoming roles do not contain assignmentStatus. Internal reads derive assignmentStatus and expose assignmentEventId/removalEventId; event lookup includes the stored original payload for audit.
+## Deployment
 
-Every HTTP response includes a Pharos-generated UUID in `X-Correlation-ID`. The same value appears in request logs and error bodies. Each retry gets a new correlation ID; keep the original eventId for duplicate protection. No correlation request header is required.
+For deployment, set `spring.security.enabled: true` (or `SPRING_SECURITY_ENABLED=true`) and override the local settings through standard Spring configuration: SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD, UAM_SECURITY_INTEGRATION_TOKEN and UAM_SECURITY_AUDIT_TOKEN. Terminate TLS at the approved gateway, limit access to the intended callers, and verify that it forwards DELETE JSON bodies. Tokens are service credentials, not iPass approver identities. A standard X-Correlation-ID is generated per request. Payloads and bearer values are not logged.
 
-Internal role and assignment primary keys are UUIDs generated by JPA; the DDL retains gen_random_uuid() defaults for direct SQL inserts. employeeId is the employee primary key; oktaAccountId is a unique employee attribute. iPass continues to supply oktaAccountId and entitlementValue as source strings.
-
-GET /api/v1/employees/{employeeId} returns current assignments. Add ?includeHistory=true to include removed assignments. The default is false.
-
-Source export “Owner” identifies the employee holding the account; role-owner data is not supplied. Manager is {employeeId, firstName, middleName, lastName}; middleName may be null; employee email may be null or omitted. No home-email fallback is applied.
-
-Each employee has one unique Okta account ID stored in employee. Each snapshot contains that employee's complete role list. Environment is not part of payload identity or role-name validation. Role env is a nullable database field reserved for future use.
-
-## iPass integration handoff
-
-[Concise API handoff page](docs/ipass-handoff/README.md) · [Confluence publishing instructions](docs/ipass-handoff/PUBLISHING.md)
-
-Current profile fields use `companyName`, `businessUnit`, `city` and `employeeClass`. The `manager` object has employeeId, firstName, middleName and lastName; middleName may be null. `jobDetails` has department, jobCode, jobTitle, jobFamilyGroup and jobFamily; each value may be null. Contractor supplier is optional `user.supplier`.
-
-Role environment: ipass_role.env is a nullable database field reserved for future environment information. The current API neither accepts nor derives env; it stays null unless populated separately. It does not default to PROD or participate in identity.
-
-Persistence uses four JPA entities and Spring Data repositories. Hibernate validates the DDL-managed schema (`ddl-auto: validate`); it does not create or change tables. Open Session in View is disabled. Associations are lazy; assignment reads fetch role details together. Native PostgreSQL queries are limited to concurrency locks and duplicate-safe event receipt/payload comparison.
+The included server binds to loopback for local demonstration; sharing it with iPass requires deployment to an agreed reachable environment. Source timestamps do not prevent stale request replay: the connector must serialize employee lifecycle operations and retire retries from an earlier lifecycle before rehire. Audit has no public mutation APIs, and PostgreSQL rejects UPDATE/DELETE on its records; database administrators still control retention, backups and database permissions.

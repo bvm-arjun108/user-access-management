@@ -1,0 +1,45 @@
+{
+  "employeeId": "CNT200731",
+  "oktaAccountId": "00u9v4b6n8M3pQrSt0h7",
+  "sourceSystem": "VNDLY",
+  "firstName": "Elena",
+  "middleName": "M",
+  "lastName": "Garcia",
+  "email": null,
+  "employmentStatus": "ACTIVE",
+  "hireDate": "2026-12-01",
+  "terminationDate": null,
+  "employeeClass": "Contractor",
+  "supplier": "Example Staffing",
+  "companyName": "Western Union",
+  "country": "CRI",
+  "businessUnit": "Latin America",
+  "city": "San Jose",
+  "employeeUpdatedAt": null,
+  "employeeLastSyncedAt": "2026-12-11T14:00:00Z",
+  "manager": {
+    "employeeId": "WU100210",
+    "firstName": "Maya",
+    "middleName": "R",
+    "lastName": "Patel"
+  },
+  "jobDetails": {
+    "department": null,
+    "jobCode": null,
+    "jobTitle": null,
+    "jobFamilyGroup": null,
+    "jobFamily": null
+  },
+  "iPassRoles": [
+    {
+      "entitlementValue": "00ggs68n75432uvwx",
+      "entitlementType": "roles",
+      "displayName": "GSI_ANALYST_QA",
+      "roleDescription": "GSI Analyst access in Pharos QA",
+      "isPharosGroup": true,
+      "isAvailableForRequest": true,
+      "isPrivileged": false,
+      "assignedAt": null
+    }
+  ]
+}
