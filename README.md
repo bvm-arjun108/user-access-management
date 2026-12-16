@@ -20,7 +20,7 @@ In another terminal, run the Spring Boot application:
 mvn spring-boot:run
 ```
 
-Open **http://127.0.0.1:8082/swagger-ui.html**. Docker initializes the schema and tables from `ddl/01_create_schema.sql` when the database volume is first created. For an existing PostgreSQL instance, run that SQL file once, update the datasource settings in `application.yml`, and skip Docker. Existing Docker volumes keep their data; initialization scripts are not rerun on each restart.
+Open **http://127.0.0.1:8083/swagger-ui.html**. Docker initializes the schema and tables from `ddl/01_create_schema.sql` when the database volume is first created. For an existing PostgreSQL instance, run that SQL file once, update the datasource settings in `application.yml`, and skip Docker. Existing Docker volumes keep their data; initialization scripts are not rerun on each restart.
 
 Local testing has `spring.security.enabled: false` in `application.yml`, so Swagger calls work without **Authorize**, including the internal audit demonstration. MDC logs and audit entries identify these calls as `local-test`.
 
@@ -60,6 +60,8 @@ mvn test
 | PUT | `/api/v1/accounts/{employeeId}/status` | Enable/disable; retain profile and roles |
 | DELETE | `/api/v1/accounts/{employeeId}/terminate` | Final deletion with retained audit; JSON body contains terminatedAt |
 | GET | `/api/v1/audit-events` | Pharos internal audit history only |
+
+The [Confluence handoff](docs/ipass-handoff/README.md) contains the current integration guide, Atlassian storage-format page and portable OpenAPI attachment.
 
 Import the [Postman collection](postman/Pharos-UAM.postman_collection.json) for complete requests and saved response examples. See the [Postman instructions](postman/README.md); no environment file is required.
 
