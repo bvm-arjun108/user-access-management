@@ -1,6 +1,6 @@
 # Pharos ↔ iPass — API integration guide
 
-**Contract version:** 1.0.0 · **Updated:** 16 December 2026 · **Audience:** iPass integration team and Pharos support
+**Contract version:** 1.0.0 · **Updated:** 17 December 2026 · **Audience:** iPass integration team and Pharos support
 
 iPass sends approved access changes and current employee details to Pharos. Pharos saves the account, approved business roles and audit history. iPass manages approvals and Okta application-group membership; these APIs do not call Okta.
 
@@ -109,7 +109,7 @@ iPass owns the agreed day-1 disable/day-15 deletion timing. Pharos applies instr
 
 ## Payload rules
 
-- **Identity:** IDs are strings. One current account per employee; an Okta ID cannot belong to another employee. Initial role IDs must not repeat.
+- **Identity:** Owner ID is the employee ID. Each employee has one Okta account per environment; IDs may differ across environments. Send IDs as strings and select the correct deployment. An Okta ID cannot belong to another employee in that deployment. Initial role IDs must not repeat.
 - **Employee data:** Create/update require `employmentStatus=ACTIVE`, `terminationDate=null` and a complete profile. VNDLY Contractors require nonblank `supplier`.
 - **Profile update:** replacement, not partial update. Include every schema field and complete `manager`/`jobDetails` objects. Exclude `employeeId`, `oktaAccountId`, `iPassRoles` and `accountStatus` from the body.
 - **Role data:** Create takes a full `iPassRoles` array; Add takes one full role. Include the definition shown below and original `assignedAt` when known. Roles need not exist in Pharos beforehand.
@@ -215,7 +215,7 @@ Send date-times with a timezone (`Z` or a numeric offset); Pharos stores the ins
 <details>
 <summary>Publishing setup — Pharos page owner</summary>
 
-Prepared, not published. Use `confluence-page.storage.xhtml` through the Confluence Cloud page API (`body.representation=storage`) or approved source editor; normal editor paste does not import XML.
+Prepared, not published. For native page macros, use `confluence-page.storage.xhtml` through the Confluence Cloud page API (`body.representation=storage`) or approved source editor. For an HTML import into a new space, use `pharos-confluence-html-import.zip`; see `HTML-IMPORT.md`. Normal editor paste does not import XML.
 
 - Create the page and attach `pharos-ipass.openapi.yaml`, `Pharos-UAM.postman_collection.json` and `sample-data-questions.md`. Attach the ER image/draw.io if including the reference links.
 - Replace the OpenAPI attachment’s `servers[0].url` placeholder with the agreed shared HTTPS base URL and the audit operation’s server placeholder with the restricted internal URL. The repository’s canonical local Swagger spec keeps its relative server so it works on the active application port.

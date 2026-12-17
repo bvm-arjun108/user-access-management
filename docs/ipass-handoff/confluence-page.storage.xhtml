@@ -1,6 +1,6 @@
 <div xmlns:ac="http://atlassian.com/content" xmlns:ri="http://atlassian.com/resource/identifier">
 <h1>Pharos ↔ iPass — API integration guide</h1>
-<p><strong>Contract version:</strong> 1.0.0 · <strong>Updated:</strong> 16 December 2026 · <strong>Audience:</strong> iPass integration team and Pharos support</p>
+<p><strong>Contract version:</strong> 1.0.0 · <strong>Updated:</strong> 17 December 2026 · <strong>Audience:</strong> iPass integration team and Pharos support</p>
 <p>iPass sends approved access changes and current employee details to Pharos. Pharos saves the account, approved business roles and audit history. iPass manages approvals and Okta application-group membership; these APIs do not call Okta.</p>
 <h2>1. Base URL</h2>
 <p>Pharos will provide the HTTPS base URL for each shared deployment. Use it without a trailing slash, followed by the API path:</p>
@@ -36,10 +36,10 @@ Accept: application/json]]></ac:plain-text-body></ac:structured-macro>
 <h2>Reading accounts and roles</h2>
 <ul><li><p>Use <code>page=0&amp;size=100</code> (maximum <code>500</code>); continue while <code>hasNext=true</code>. Accounts sort by <code>employeeId</code>; roles by <code>entitlementValue</code>.</p></li><li><p>Account lists use <code>accounts</code>; the catalog uses <code>roles</code>. Account reads include complete profiles and all current role details. ENABLED and DISABLED accounts are included; deleted accounts are excluded.</p></li><li><p><code>GET /api/v1/accounts?roleDisplayName=KYC_ANALYST_QA&amp;page=0&amp;size=100</code> matches the exact name and case, without trimming or wildcards. If multiple role IDs share the name, each matching account appears once with all its roles.</p></li><li><p>No matches, including an unknown role display name, returns <code>200</code> with <code>accounts: []</code>. A supplied blank filter or a value longer than 200 characters returns <code>400</code>.</p></li><li><p>Role aggregation includes known unused and non-requestable roles; it does not discover the full iPass catalog. Connection testing can reuse the account list with <code>size=1</code>.</p></li></ul>
 <h2>Six common flows</h2>
-<table><tbody><tr><th><p>Flow</p></th><th><p>iPass sends</p></th><th><p>Result in Pharos</p></th></tr><tr><td><p>1. New employee or contractor</p></td><td><p>Create with complete profile and initial approved roles after GET returns 404.</p></td><td><p>ENABLED account, roles and audit saved together. Existing accounts are rejected.</p></td></tr><tr><td><p>2. Additional access</p></td><td><p>Add one complete approved role after confirming the account exists.</p></td><td><p>BKYC is added alongside KYC; other roles and account status stay unchanged.</p></td></tr><tr><td><p>3. Profile change</p></td><td><p>Send the complete mutable profile, including unchanged fields.</p></td><td><p>Replace profile details; retain identity, status and roles.</p></td></tr><tr><td><p>4. Temporary disable / renewal</p></td><td><p>Set status to DISABLED, later ENABLED while the account still exists.</p></td><td><p>Disable blocks access and retains roles. Enable requires ACTIVE employment and null terminationDate. Update the full profile first only if changed.</p></td></tr><tr><td><p>5. Remove one role</p></td><td><p>Remove the specified entitlementValue; body: <code>{&quot;removedAt&quot;:null}</code> or its known original time.</p></td><td><p>Other roles remain. Removing the final role leaves an account with no business-role access.</p></td></tr><tr><td><p>6. Terminate / return later (rehired)</p></td><td><p>Final deletion with <code>{&quot;terminatedAt&quot;:null}</code> or the original time. A later return uses fresh creation.</p></td><td><p>Delete account/assignments, retain audit. Rehire receives only newly supplied approved roles.</p></td></tr></tbody></table>
+<table><tbody><tr><th><p>Flow</p></th><th><p>iPass sends</p></th><th><p>Result in Pharos</p></th></tr><tr><td><p>1. New employee or contractor</p></td><td><p>Create with complete profile and initial approved roles after GET returns 404.</p></td><td><p>ENABLED account, roles and audit saved together. Existing accounts are rejected.</p></td></tr><tr><td><p>2. Additional access</p></td><td><p>Add one complete approved role after confirming the account exists.</p></td><td><p>BKYC is added alongside KYC; other roles and account status stay unchanged.</p></td></tr><tr><td><p>3. Profile change</p></td><td><p>Send the complete mutable profile, including unchanged fields.</p></td><td><p>Replace profile details; retain identity, status and roles.</p></td></tr><tr><td><p>4. Temporary disable / renewal</p></td><td><p>Set status to DISABLED, later ENABLED while the account still exists.</p></td><td><p>Disable blocks access and retains roles. Enable requires ACTIVE employment and null terminationDate. Update the full profile first only if changed.</p></td></tr><tr><td><p>5. Remove one role</p></td><td><p>Remove the specified entitlementValue; body: <code>{"removedAt":null}</code> or its known original time.</p></td><td><p>Other roles remain. Removing the final role leaves an account with no business-role access.</p></td></tr><tr><td><p>6. Terminate / return later (rehired)</p></td><td><p>Final deletion with <code>{"terminatedAt":null}</code> or the original time. A later return uses fresh creation.</p></td><td><p>Delete account/assignments, retain audit. Rehire receives only newly supplied approved roles.</p></td></tr></tbody></table>
 <p>iPass owns the agreed day-1 disable/day-15 deletion timing. Pharos applies instructions when received; it does not run a grace-period timer.</p>
 <h2>Payload rules</h2>
-<ul><li><p><strong>Identity:</strong> IDs are strings. One current account per employee; an Okta ID cannot belong to another employee. Initial role IDs must not repeat.</p></li><li><p><strong>Employee data:</strong> Create/update require <code>employmentStatus=ACTIVE</code>, <code>terminationDate=null</code> and a complete profile. VNDLY Contractors require nonblank <code>supplier</code>.</p></li><li><p><strong>Profile update:</strong> replacement, not partial update. Include every schema field and complete <code>manager</code>/<code>jobDetails</code> objects. Exclude <code>employeeId</code>, <code>oktaAccountId</code>, <code>iPassRoles</code> and <code>accountStatus</code> from the body.</p></li><li><p><strong>Role data:</strong> Create takes a full <code>iPassRoles</code> array; Add takes one full role. Include the definition shown below and original <code>assignedAt</code> when known. Roles need not exist in Pharos beforehand.</p></li><li><p><strong>Role identity:</strong> <code>entitlementValue</code> is the opaque alphanumeric ID; <code>displayName</code> is its readable name. Remove by ID; filter accounts by name. Requestability flags are metadata, not assignment status.</p></li><li><p><strong>JSON types:</strong> native booleans and JSON null where allowed; no <code>&quot;TRUE&quot;</code>, <code>&quot;NULL&quot;</code> or blank placeholders. Do not fabricate missing data.</p></li><li><p><strong>Environment:</strong> there is no environment field in the API. Pharos does not infer it from sample display names. Example role names are illustrative; send the actual agreed iPass values.</p></li></ul>
+<ul><li><p><strong>Identity:</strong> Owner ID is the employee ID. Each employee has one Okta account per environment; IDs may differ across environments. Send IDs as strings and select the correct deployment. An Okta ID cannot belong to another employee in that deployment. Initial role IDs must not repeat.</p></li><li><p><strong>Employee data:</strong> Create/update require <code>employmentStatus=ACTIVE</code>, <code>terminationDate=null</code> and a complete profile. VNDLY Contractors require nonblank <code>supplier</code>.</p></li><li><p><strong>Profile update:</strong> replacement, not partial update. Include every schema field and complete <code>manager</code>/<code>jobDetails</code> objects. Exclude <code>employeeId</code>, <code>oktaAccountId</code>, <code>iPassRoles</code> and <code>accountStatus</code> from the body.</p></li><li><p><strong>Role data:</strong> Create takes a full <code>iPassRoles</code> array; Add takes one full role. Include the definition shown below and original <code>assignedAt</code> when known. Roles need not exist in Pharos beforehand.</p></li><li><p><strong>Role identity:</strong> <code>entitlementValue</code> is the opaque alphanumeric ID; <code>displayName</code> is its readable name. Remove by ID; filter accounts by name. Requestability flags are metadata, not assignment status.</p></li><li><p><strong>JSON types:</strong> native booleans and JSON null where allowed; no <code>"TRUE"</code>, <code>"NULL"</code> or blank placeholders. Do not fabricate missing data.</p></li><li><p><strong>Environment:</strong> there is no environment field in the API. Pharos does not infer it from sample display names. Example role names are illustrative; send the actual agreed iPass values.</p></li></ul>
 <ac:structured-macro ac:name="expand" ac:schema-version="1"><ac:parameter ac:name="title">Complete employee creation example — fictional data</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1"><ac:parameter ac:name="language">json</ac:parameter><ac:plain-text-body><![CDATA[{
   "employeeId": "WU100482",
   "oktaAccountId": "00u8k3m5n7P2qRsTu0h7",
@@ -96,7 +96,179 @@ Accept: application/json]]></ac:plain-text-body></ac:structured-macro>
 <p><strong>Mapping pending:</strong> the API still requires companyName, country, businessUnit and city for contractors. Their sample omits these, structured manager names, role descriptions and refresh timestamps. No nullability changes have been implemented. Resolve the <ac:link><ri:attachment ri:filename="sample-data-questions.md"/><ac:plain-text-link-body><![CDATA[sample-data questions]]></ac:plain-text-link-body></ac:link> before finalizing mapping. Home email is not work email; planned end date is not actual termination.</p>
 <h2>Files</h2>
 <table><tbody><tr><th><p>File</p></th><th><p>Purpose</p></th></tr><tr><td><p><ac:link><ri:attachment ri:filename="pharos-ipass.openapi.yaml"/><ac:plain-text-link-body><![CDATA[pharos-ipass.openapi.yaml]]></ac:plain-text-link-body></ac:link></p></td><td><p>Confluence attachment with full schemas/examples and an explicit shared-server placeholder. Generated from the current canonical Swagger contract.</p></td></tr><tr><td><p><ac:link><ri:attachment ri:filename="Pharos-UAM.postman_collection.json"/><ac:plain-text-link-body><![CDATA[Pharos-UAM.postman_collection.json]]></ac:plain-text-link-body></ac:link></p></td><td><p>15 requests covering all operations and the role filter. Full bodies, saved responses and response checks. Set baseUrl to the shared URL; no environment file is required.</p></td></tr><tr><td><p><ac:link><ri:attachment ri:filename="sample-data-questions.md"/><ac:plain-text-link-body><![CDATA[sample-data-questions.md]]></ac:plain-text-link-body></ac:link></p></td><td><p>Questions to confirm source mappings and missing values with iPass.</p></td></tr><tr><td><p><ac:link><ri:attachment ri:filename="pharos-uam-erd.png"/><ac:plain-text-link-body><![CDATA[ER diagram]]></ac:plain-text-link-body></ac:link> · <ac:link><ri:attachment ri:filename="pharos-uam.drawio"/><ac:plain-text-link-body><![CDATA[editable draw.io]]></ac:plain-text-link-body></ac:link></p></td><td><p>Current Pharos data model, for reference.</p></td></tr></tbody></table>
-<ac:structured-macro ac:name="expand" ac:schema-version="1"><ac:parameter ac:name="title">Publishing setup — Pharos page owner</ac:parameter><ac:rich-text-body><p>Prepared, not published. Use <code>confluence-page.storage.xhtml</code> through the Confluence Cloud page API (<code>body.representation=storage</code>) or approved source editor; normal editor paste does not import XML.</p>
+<div id="generated-field-reference"><h2 id="field-reference">Complete field reference</h2>
+<p>Generated from the current OpenAPI contract. <strong>Required</strong> describes key presence; <strong>Nullable</strong> describes whether JSON null is accepted. Profile PUT is a complete replacement. Optional source-data fields have not been made nullable merely because they are missing from the sample.</p>
+<h3>Employee profile and account fields</h3>
+<table data-schemas="CreateAccountRequest UpdateAccountRequest Account"><tbody><tr><th>Field</th><th>Type</th><th>Create</th><th>Profile PUT</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Required</td><td>Not accepted</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="oktaAccountId"><td><code>oktaAccountId</code></td><td>string</td><td>Required</td><td>Not accepted</td><td>No</td><td>Employee’s Okta identity. Unique and immutable after linking; not an Okta group ID. Maximum 128 characters.</td></tr>
+<tr data-field="sourceSystem"><td><code>sourceSystem</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Allowed: "WORKDAY", "VNDLY".</td></tr>
+<tr data-field="firstName"><td><code>firstName</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="middleName"><td><code>middleName</code></td><td>string</td><td>Required</td><td>Required</td><td>Yes</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="lastName"><td><code>lastName</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="email"><td><code>email</code></td><td>string · email</td><td>Optional</td><td>Required</td><td>Yes</td><td>Use the supplied business/contact email when available. Do not substitute a home email. Maximum 254 characters.</td></tr>
+<tr data-field="employmentStatus"><td><code>employmentStatus</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Employment fact supplied by iPass. Current accounts have ACTIVE employment; final termination uses Terminate account and is retained in audit history. Allowed: "ACTIVE".</td></tr>
+<tr data-field="hireDate"><td><code>hireDate</code></td><td>string · date</td><td>Required</td><td>Required</td><td>No</td><td/></tr>
+<tr data-field="terminationDate"><td><code>terminationDate</code></td><td>string · date</td><td>Required</td><td>Required</td><td>Yes</td><td/></tr>
+<tr data-field="employeeClass"><td><code>employeeClass</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Source employee classification, for example Employee or Contractor. Maximum 100 characters.</td></tr>
+<tr data-field="supplier"><td><code>supplier</code></td><td>string</td><td>Optional</td><td>Required</td><td>Yes</td><td>Required and must be nonblank when sourceSystem is VNDLY and employeeClass is Contractor. Otherwise optional and may be null. Maximum 300 characters.</td></tr>
+<tr data-field="companyName"><td><code>companyName</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="country"><td><code>country</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="businessUnit"><td><code>businessUnit</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="city"><td><code>city</code></td><td>string</td><td>Required</td><td>Required</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="employeeUpdatedAt"><td><code>employeeUpdatedAt</code></td><td>string · date-time</td><td>Optional</td><td>Required</td><td>Yes</td><td>Original time these employee details were last changed in Workday/VNDLY, passed through iPass. Use null when unavailable; do not use the batch time as a substitute.</td></tr>
+<tr data-field="employeeLastSyncedAt"><td><code>employeeLastSyncedAt</code></td><td>string · date-time</td><td>Required</td><td>Required</td><td>No</td><td>When iPass last refreshed this employee snapshot from Workday/VNDLY. This is the refresh/batch time, not the original employee-change time.</td></tr>
+<tr data-field="manager"><td><code>manager</code></td><td>object (Manager)</td><td>Required</td><td>Required</td><td>No</td><td/></tr>
+<tr data-field="jobDetails"><td><code>jobDetails</code></td><td>object (JobDetails)</td><td>Required</td><td>Required</td><td>No</td><td/></tr>
+<tr data-field="iPassRoles"><td><code>iPassRoles</code></td><td>array of object (AssignedRole)</td><td>Required</td><td>Not accepted</td><td>No</td><td>Current assigned roles with full metadata. Retained on disabled accounts. Empty when no roles are assigned; historical removals are excluded.</td></tr>
+<tr data-field="accountStatus"><td><code>accountStatus</code></td><td>string</td><td>Not accepted</td><td>Not accepted</td><td>No</td><td>ENABLED allows account use; DISABLED blocks access while retaining assigned roles. Allowed: "ENABLED", "DISABLED".</td></tr>
+<tr data-field="statusChangedAt"><td><code>statusChangedAt</code></td><td>string · date-time</td><td>Not accepted</td><td>Not accepted</td><td>No</td><td>UTC server time recorded by Pharos when this account’s status last changed. Set during creation and actual enable/disable changes. An unchanged status or rejected request leaves it unchanged.</td></tr>
+</tbody></table>
+<h3>Manager</h3>
+<table data-schemas="Manager"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Yes</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="firstName"><td><code>firstName</code></td><td>string</td><td>Yes</td><td>No</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="middleName"><td><code>middleName</code></td><td>string</td><td>Yes</td><td>Yes</td><td>Maximum 200 characters.</td></tr>
+<tr data-field="lastName"><td><code>lastName</code></td><td>string</td><td>Yes</td><td>No</td><td>Maximum 200 characters.</td></tr>
+</tbody></table>
+<h3>Job details</h3>
+<table data-schemas="JobDetails"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="department"><td><code>department</code></td><td>string</td><td>Yes</td><td>Yes</td><td>Maximum 300 characters.</td></tr>
+<tr data-field="jobCode"><td><code>jobCode</code></td><td>string</td><td>Yes</td><td>Yes</td><td>Maximum 300 characters.</td></tr>
+<tr data-field="jobTitle"><td><code>jobTitle</code></td><td>string</td><td>Yes</td><td>Yes</td><td>Maximum 300 characters.</td></tr>
+<tr data-field="jobFamilyGroup"><td><code>jobFamilyGroup</code></td><td>string</td><td>Yes</td><td>Yes</td><td>Maximum 300 characters.</td></tr>
+<tr data-field="jobFamily"><td><code>jobFamily</code></td><td>string</td><td>Yes</td><td>Yes</td><td>Maximum 300 characters.</td></tr>
+</tbody></table>
+<h3>Role definition and assignment</h3>
+<table data-schemas="RoleDefinition AssignedRole RoleAssignmentRequest"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="entitlementValue"><td><code>entitlementValue</code></td><td>string</td><td>Yes</td><td>No</td><td>Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it exactly, including case. This ID is separate from displayName. Maximum 128 characters.</td></tr>
+<tr data-field="entitlementType"><td><code>entitlementType</code></td><td>string</td><td>Yes</td><td>No</td><td>Entitlement attribute supplied by iPass, for example roles. Maximum 100 characters.</td></tr>
+<tr data-field="displayName"><td><code>displayName</code></td><td>string</td><td>Yes</td><td>No</td><td>Role display name supplied by iPass, for example KYC_ANALYST_QA. This name is not the entitlementValue. Maximum 200 characters.</td></tr>
+<tr data-field="roleDescription"><td><code>roleDescription</code></td><td>string</td><td>Yes</td><td>No</td><td>Description of the access granted by this Pharos role. Maximum 1000 characters.</td></tr>
+<tr data-field="isPharosGroup"><td><code>isPharosGroup</code></td><td>boolean</td><td>Yes</td><td>No</td><td>Identifies a Pharos entitlement; true for this catalog. Allowed: true.</td></tr>
+<tr data-field="isAvailableForRequest"><td><code>isAvailableForRequest</code></td><td>boolean</td><td>Yes</td><td>No</td><td>Requestability metadata supplied by iPass. Existing assignments are independent of this flag.</td></tr>
+<tr data-field="isPrivileged"><td><code>isPrivileged</code></td><td>boolean</td><td>Yes</td><td>No</td><td>Privileged-role classification supplied by iPass; not a separate permission grant.</td></tr>
+<tr data-field="assignedAt"><td><code>assignedAt</code></td><td>string · date-time</td><td>Optional / varies</td><td>Yes</td><td>Original time the role assignment became effective in iPass. Omit or send null when unavailable; never substitute batch time or Pharos processing time.</td></tr>
+</tbody></table>
+<p>Catalog roles omit assignedAt. On an account, assignedAt is the employee-specific assignment time; it is optional/nullable when the source time is unknown.</p>
+<h3>Account create / profile update result</h3>
+<table data-schemas="CreateAccountResult UpdateAccountResult"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Yes</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="status"><td><code>status</code></td><td>string</td><td>Yes</td><td>No</td><td>Allowed: "SUCCESS".</td></tr>
+</tbody></table>
+<h3>Role operation result</h3>
+<table data-schemas="RoleAssignmentResult"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Yes</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="entitlementValue"><td><code>entitlementValue</code></td><td>string</td><td>Yes</td><td>No</td><td>Opaque alphanumeric role ID supplied by iPass, for example 00gh35t89786thgf. Preserve it exactly, including case. This ID is separate from displayName. Maximum 128 characters.</td></tr>
+<tr data-field="status"><td><code>status</code></td><td>string</td><td>Yes</td><td>No</td><td>Allowed: "SUCCESS".</td></tr>
+</tbody></table>
+<h3>Enable / disable request</h3>
+<table data-schemas="AccountStatusRequest"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="accountStatus"><td><code>accountStatus</code></td><td>string</td><td>Yes</td><td>No</td><td>Desired Pharos access status. DISABLED retains the user and roles; ENABLED allows access through current roles. Allowed: "DISABLED", "ENABLED".</td></tr>
+<tr data-field="statusEffectiveAt"><td><code>statusEffectiveAt</code></td><td>string · date-time</td><td>Yes</td><td>Yes</td><td>Original effective enable/disable time from the iPass lifecycle instruction. Use null when unavailable. This is separate from when Pharos changes access.</td></tr>
+</tbody></table>
+<h3>Enable / disable response</h3>
+<table data-schemas="AccountStatusResult"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Yes</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="accountStatus"><td><code>accountStatus</code></td><td>string</td><td>Yes</td><td>No</td><td>Allowed: "DISABLED", "ENABLED".</td></tr>
+<tr data-field="statusChangedAt"><td><code>statusChangedAt</code></td><td>string · date-time</td><td>Yes</td><td>No</td><td>UTC server time recorded by Pharos when this account’s status last changed. Set during creation and actual enable/disable changes. An unchanged status or rejected request leaves it unchanged.</td></tr>
+<tr data-field="status"><td><code>status</code></td><td>string</td><td>Yes</td><td>No</td><td>Allowed: "SUCCESS".</td></tr>
+</tbody></table>
+<h3>Role removal request</h3>
+<table data-schemas="RemoveRoleRequest"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="removedAt"><td><code>removedAt</code></td><td>string · date-time</td><td>Yes</td><td>Yes</td><td>Original effective role-removal time supplied by iPass. Use null when unavailable. Pharos records its processing time separately.</td></tr>
+</tbody></table>
+<h3>Termination request</h3>
+<table data-schemas="TerminateAccountRequest"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="terminatedAt"><td><code>terminatedAt</code></td><td>string · date-time</td><td>Yes</td><td>Yes</td><td>Actual effective termination timestamp in Workday/VNDLY, supplied through iPass. Use null when unavailable. Do not substitute the batch or Pharos processing time.</td></tr>
+</tbody></table>
+<h3>Termination response</h3>
+<table data-schemas="TerminateAccountResult"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Yes</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="terminatedAt"><td><code>terminatedAt</code></td><td>string · date-time</td><td>Yes</td><td>Yes</td><td>Actual effective termination timestamp from Workday/VNDLY, passed through iPass and normalized to UTC. Null if the source did not supply a timestamp. Never populated from the batch or Pharos processing time.</td></tr>
+<tr data-field="processedAt"><td><code>processedAt</code></td><td>string · date-time</td><td>Yes</td><td>No</td><td>UTC time Pharos committed the termination and its audit record. A retry for that recorded termination returns the original processing time.</td></tr>
+<tr data-field="status"><td><code>status</code></td><td>string</td><td>Yes</td><td>No</td><td>Allowed: "SUCCESS".</td></tr>
+</tbody></table>
+<h3>Account page</h3>
+<table data-schemas="AccountPage"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="accounts"><td><code>accounts</code></td><td>array of object (Account)</td><td>Yes</td><td>No</td><td>User accounts on this page, ordered by employeeId ascending. Empty when no accounts match the page.</td></tr>
+<tr data-field="page"><td><code>page</code></td><td>integer</td><td>Yes</td><td>No</td><td>Requested zero-based page number. Minimum 0.</td></tr>
+<tr data-field="size"><td><code>size</code></td><td>integer</td><td>Yes</td><td>No</td><td>Requested maximum accounts per page; accounts may contain fewer records. Minimum 1. Maximum 500.</td></tr>
+<tr data-field="hasNext"><td><code>hasNext</code></td><td>boolean</td><td>Yes</td><td>No</td><td>If true, request page + 1 using the same size.</td></tr>
+</tbody></table>
+<h3>Role catalog page</h3>
+<table data-schemas="RolePage"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="roles"><td><code>roles</code></td><td>array of object (RoleDefinition)</td><td>Yes</td><td>No</td><td>Role definitions received from iPass and stored in Pharos, ordered by entitlementValue ascending. Includes known roles with no current assigned users and non-requestable roles.</td></tr>
+<tr data-field="page"><td><code>page</code></td><td>integer</td><td>Yes</td><td>No</td><td>Requested zero-based page number. Minimum 0.</td></tr>
+<tr data-field="size"><td><code>size</code></td><td>integer</td><td>Yes</td><td>No</td><td>Requested maximum roles per page; roles may contain fewer records. Minimum 1. Maximum 500.</td></tr>
+<tr data-field="hasNext"><td><code>hasNext</code></td><td>boolean</td><td>Yes</td><td>No</td><td>If true, request page + 1 using the same size.</td></tr>
+</tbody></table>
+<h3>Internal audit event</h3>
+<table data-schemas="AuditEvent"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="eventId"><td><code>eventId</code></td><td>string · uuid</td><td>Yes</td><td>No</td><td>Unique audit-record identifier generated by Pharos.</td></tr>
+<tr data-field="accountLifecycleId"><td><code>accountLifecycleId</code></td><td>string · uuid</td><td>Yes</td><td>No</td><td>Pharos-generated identifier for one account lifecycle. Rehire after termination starts a new lifecycle; employeeId remains the same. Read-only tracking value, not an iPass request parameter.</td></tr>
+<tr data-field="employeeId"><td><code>employeeId</code></td><td>string</td><td>Yes</td><td>No</td><td>Stable source identifier. Preserve case; no surrounding whitespace. Maximum 128 characters.</td></tr>
+<tr data-field="action"><td><code>action</code></td><td>string</td><td>Yes</td><td>No</td><td>Change recorded by Pharos. ROLE_UPDATED records a change to existing role metadata without a new assignment. Allowed: "ACCOUNT_CREATED", "PROFILE_UPDATED", "ROLE_ADDED", "ROLE_UPDATED", "ROLE_REMOVED", "ACCOUNT_DISABLED", "ACCOUNT_ENABLED", "ACCOUNT_TERMINATED".</td></tr>
+<tr data-field="effectiveAt"><td><code>effectiveAt</code></td><td>string · date-time</td><td>Yes</td><td>Yes</td><td>Original effective time supplied by iPass for this change: employeeUpdatedAt for create/profile updates, assignedAt for role addition, removedAt for removal, statusEffectiveAt for status, or terminatedAt for termination. Null when unavailable; never replaced by batch or processing time.</td></tr>
+<tr data-field="processedAt"><td><code>processedAt</code></td><td>string · date-time</td><td>Yes</td><td>No</td><td>UTC time Pharos committed this change and its audit record.</td></tr>
+<tr data-field="performedBy"><td><code>performedBy</code></td><td>string</td><td>Yes</td><td>No</td><td>Available server-established caller context, or unattributed when no verified caller mapping is available. Pharos does not validate API keys/tokens or infer the caller from request credentials or arbitrary identity headers. This is not the iPass approver.</td></tr>
+<tr data-field="correlationId"><td><code>correlationId</code></td><td>string · uuid</td><td>Yes</td><td>No</td><td>Pharos request correlation ID for tracing the change.</td></tr>
+<tr data-field="before"><td><code>before</code></td><td>object</td><td>Yes</td><td>No</td><td>Complete account snapshot immediately before the change, including role metadata at that time. Null for account creation.</td></tr>
+<tr data-field="after"><td><code>after</code></td><td>object</td><td>Yes</td><td>No</td><td>Complete account snapshot immediately after the change. Null for termination because the current account is deleted. Snapshots are retained historical values, not joins to the current account or role catalog.</td></tr>
+</tbody></table>
+<h3>Internal audit page</h3>
+<table data-schemas="AuditEventPage"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="auditEvents"><td><code>auditEvents</code></td><td>array of object (AuditEvent)</td><td>Yes</td><td>No</td><td>Retained audit events, newest processedAt first; eventId descending breaks ties.</td></tr>
+<tr data-field="page"><td><code>page</code></td><td>integer</td><td>Yes</td><td>No</td><td>Requested zero-based page number. Minimum 0.</td></tr>
+<tr data-field="size"><td><code>size</code></td><td>integer</td><td>Yes</td><td>No</td><td>Requested maximum audit events per page. Minimum 1. Maximum 500.</td></tr>
+<tr data-field="hasNext"><td><code>hasNext</code></td><td>boolean</td><td>Yes</td><td>No</td><td>If true, request page + 1 using the same size.</td></tr>
+</tbody></table>
+<h3>Pharos application error</h3>
+<table data-schemas="Error"><tbody>
+<tr><th>Field</th><th>Type</th><th>Required</th><th>Nullable</th><th>Meaning / constraints</th></tr>
+<tr data-field="timestamp"><td><code>timestamp</code></td><td>string · date-time</td><td>Yes</td><td>No</td><td/></tr>
+<tr data-field="status"><td><code>status</code></td><td>integer</td><td>Yes</td><td>No</td><td/></tr>
+<tr data-field="code"><td><code>code</code></td><td>string</td><td>Yes</td><td>No</td><td/></tr>
+<tr data-field="message"><td><code>message</code></td><td>string</td><td>Yes</td><td>No</td><td/></tr>
+<tr data-field="correlationId"><td><code>correlationId</code></td><td>string · uuid</td><td>Yes</td><td>No</td><td/></tr>
+</tbody></table>
+<p>Gateway 401/403 responses are owned by API Gateway/Lambda and need not use the Pharos application-error shape or correlation header.</p></div><div id="generated-data-questions"><h2 id="sample-data-questions">Source-data questions and recorded answers</h2>
+<p>Confirmed facts and current understandings are retained with the questions. Remaining source mappings are pending; they do not change current API validation.</p>
+<ol>
+<li><p><strong>Employee identity:</strong> Is <code>Owner ID</code> the stable employee/contractor identifier? Can one Owner ID have multiple distinct Okta <code>Account</code> values?</p>
+<p><strong>Answer:</strong> <code>Owner ID</code> is always the employee ID, including for contractors. Each employee has one Okta account per environment. The same employee ID can have different Okta account IDs across environments.</p>
+</li>
+<li><p><strong>Contractor details:</strong> Can you provide <code>companyName</code>, <code>country</code>, <code>businessUnit</code> and <code>city</code> for contractors? These are currently mandatory in our API but absent from the sample. Please confirm which are unavailable so we can adjust the contract.</p>
+</li>
+<li><p><strong>Manager names:</strong> Can you send the manager’s first, middle and last names separately, alongside Manager ID? The sample contains only <code>Manager Name</code>.</p>
+</li>
+<li><p><strong>Email:</strong> Can iPass send the work email for full-time employees and contractors who have one? When a contractor has no work email, will iPass send their personal email or null in the API’s <code>email</code> field? The sample currently shows <code>Home_Email__c</code>.</p>
+<p><strong>Answer — current understanding:</strong> Full-time employees will always have a work email address. Contractors may not have a work email address and may have a personal email instead. Please confirm the fallback iPass will send for contractors; using personal email in the API has not yet been agreed.</p>
+</li>
+<li><p><strong>HR source:</strong> Can the payload explicitly identify <code>sourceSystem</code> as <code>WORKDAY</code> or <code>VNDLY</code>? The sample’s <code>Application: Okta</code> identifies a different system.</p>
+</li>
+<li><p><strong>Employment dates and status:</strong> Does <code>STATUS</code> represent employment status, and what values can it contain? For contractors, should <code>Start Date</code> map to <code>hireDate</code>? Where will the actual termination date/time come from, separately from <code>Planned End Date</code>?</p>
+</li>
+<li><p><strong>Timestamps:</strong> Can iPass provide <code>employeeUpdatedAt</code> (when the employee’s profile last changed in Workday/VNDLY) and <code>employeeLastSyncedAt</code> (when iPass fetched that profile)?</p>
+</li>
+<li><p><strong>Role metadata:</strong> Can you include <code>roleDescription</code> from the iPass entitlement catalog? Please also confirm that <code>entitlementValue</code> remains stable when a role’s display name changes.</p>
+</li>
+<li><p><strong>Role display-name uniqueness:</strong> Is <code>displayName</code> unique across Pharos roles, or can different role IDs (<code>entitlementValue</code>) share the same <code>displayName</code>?</p>
+</li></ol></div><ac:structured-macro ac:name="expand" ac:schema-version="1"><ac:parameter ac:name="title">Publishing setup — Pharos page owner</ac:parameter><ac:rich-text-body><p>Prepared, not published. For native page macros, use <code>confluence-page.storage.xhtml</code> through the Confluence Cloud page API (<code>body.representation=storage</code>) or approved source editor. For an HTML import into a new space, use <code>pharos-confluence-html-import.zip</code>; see <code>HTML-IMPORT.md</code>. Normal editor paste does not import XML.</p>
 <ul><li><p>Create the page and attach <code>pharos-ipass.openapi.yaml</code>, <code>Pharos-UAM.postman_collection.json</code> and <code>sample-data-questions.md</code>. Attach the ER image/draw.io if including the reference links.</p></li><li><p>Replace the OpenAPI attachment’s <code>servers[0].url</code> placeholder with the agreed shared HTTPS base URL and the audit operation’s server placeholder with the restricted internal URL. The repository’s canonical local Swagger spec keeps its relative server so it works on the active application port.</p></li><li><p>Insert the approved Cloud OpenAPI viewer at the marked section, selecting the attachment. Require OpenAPI 3.1, schema expansion and examples. Browsing needs no backend; live requests need a reachable gateway, both credentials and the browser-origin access configuration required by your viewer.</p></li><li><p>Verify Create account expands manager, jobDetails and full iPassRoles; verify the account-list roleDisplayName parameter and the separate internal audit operation. Confirm there are no localhost/relative API targets or real API keys in the published attachment.</p></li><li><p>Configure the viewer and shared URL before publication. No third-party macro installation is assumed by the storage file.</p></li></ul>
 <p>Confluence setup references: <a href="https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/">Atlassian page API</a>, <a href="https://support.atlassian.com/confluence-cloud/docs/what-are-macros/">Atlassian macro guidance</a>, and an <a href="https://marketplace.atlassian.com/apps/2956960728/openapi-viewer-for-confluence">OpenAPI viewer supporting attachments, OpenAPI 3.1 and optional live requests</a>. Use the viewer approved for your organization.</p></ac:rich-text-body></ac:structured-macro>
 </div>
