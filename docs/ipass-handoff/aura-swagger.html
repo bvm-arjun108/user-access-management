@@ -29,7 +29,7 @@
   function renderSwagger() {
     try {
       const SwaggerUIBundle = window.SwaggerUIBundle;
-      SwaggerUIBundle({
+      const ui = SwaggerUIBundle({
         spec,
         dom_id: "#pharos-swagger",
         presets: [SwaggerUIBundle.presets.apis],
@@ -47,7 +47,12 @@
           status.textContent = "Browse schemas and examples here. Live API calls are disabled.";
         }
       });
-    } catch {
+      // Embedded specs initialize Swagger's document URL to an empty string.
+      // Give internal references an absolute base that works in Aura's iframe.
+      // This sets resolver metadata only. Swagger still uses the embedded spec.
+      ui.specActions.updateUrl("https://pharos-api.example.invalid/openapi/ipass.json");
+    } catch (error) {
+      console.error("Could not initialize the Pharos API reference", error);
       showError();
     }
   }
