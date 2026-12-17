@@ -1,0 +1,1235 @@
+{
+  "info": {
+    "name": "Pharos Compliance Operations API",
+    "description": "Requests for the Pharos Spring Boot backend. These endpoints are read-only GET requests.\n\nSet baseUrl in the collection Variables tab. Use http://localhost:8085 for a local backend. For a deployed gateway, set the approved base URL and configure its authorization in Postman. The collection contains no credentials. Operational routes may depend on gateway exposure.\n\nStart with Check backend and database. For the batch workflow, use List batches, select one batch, then run Get batch details or Get batch evidence report. For report configuration, start with List report configurations. For transaction detail, copy the row identifiers from the matching batch or period evidence list. Replace sample dates and identifiers with values from your test environment. Optional query parameters are listed in Postman's Params tab and start disabled.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Get batch dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/dashboardDetails/batch-view?fromDate={{fromDate}}&toDate={{toDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboardDetails",
+                "batch-view"
+              ],
+              "query": [
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchIdFilter}}",
+                  "description": "Optional partial batch ID. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Get batch KPIs, report-group breakdowns, and the batch health trend for the selected period."
+          },
+          "response": []
+        },
+        {
+          "name": "Get transaction dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/dashboardDetails/transaction-view?fromDate={{fromDate}}&toDate={{toDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboardDetails",
+                "transaction-view"
+              ],
+              "query": [
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Get transaction KPIs, trends, and exclusion and not-reported reason summaries for the selected period."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Batch Explorer",
+      "item": [
+        {
+          "name": "Get filter options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/batches/filter-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "batches",
+                "filter-options"
+              ]
+            },
+            "description": "List active countries for the Batch Explorer filters."
+          },
+          "response": []
+        },
+        {
+          "name": "List batches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/batches?fromDate={{fromDate}}&toDate={{toDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "batches"
+              ],
+              "query": [
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESSFUL, ATTENTION. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "issueType",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, ACTIVITY_MISSING, MISSING_ATTEMPTS, TRANSFORMATION, DUPLICATE_TRANSFORMATION, EXCLUSION, SIMULATED, SOFT_DEDUP. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchIdFilter}}",
+                  "description": "Optional partial batch ID. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID. Min 1.",
+                  "disabled": true
+                },
+                {
+                  "key": "metricFocus",
+                  "value": "DEFAULT",
+                  "description": "Allowed: DEFAULT, REPORTED, EXCLUDED. Default: DEFAULT.",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page. Min 0. Default: 0.",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "50",
+                  "description": "Page size. Min 1, max 200. Default: 50.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Get the filtered reconciliation queue and its summary counts. Copy a result's reportGroupId, batchId, and sequenceNumber for the detail requests."
+          },
+          "response": []
+        },
+        {
+          "name": "Get batch details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/batches/:reportGroupId/:batchId/:sequenceNumber",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "batches",
+                ":reportGroupId",
+                ":batchId",
+                ":sequenceNumber"
+              ],
+              "variable": [
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID. Min 1. Required for this request."
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchId}}",
+                  "description": "Batch ID. Required for this request."
+                },
+                {
+                  "key": "sequenceNumber",
+                  "value": "{{sequenceNumber}}",
+                  "description": "Min 1. Required for this request."
+                }
+              ]
+            },
+            "description": "Get the diagnostic preview for one reconciliation batch. Set the three path variables from a selected queue row."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Transaction Evidence",
+      "item": [
+        {
+          "name": "Get batch evidence report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/report?reportGroupId={{reportGroupId}}&batchId={{batchId}}&sequenceNumber={{sequenceNumber}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "report"
+              ],
+              "query": [
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID. Min 1. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchId}}",
+                  "description": "Batch ID. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "sequenceNumber",
+                  "value": "{{sequenceNumber}}",
+                  "description": "Min 1. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "metric",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SELECTED, ATTEMPTS_FOUND, MISSING, ACTIVITY_MISSING, EXPECTED_ELIGIBLE, ACTUAL_ELIGIBLE, TRANSFORMED, FAILED, EXPECTED_REPORTABLE, ACTUAL_REPORTABLE, EXCLUDED, SIMULATED, ALREADY_REPORTED, SOFT_DEDUP, FILTERED, SKIPPED, FILTRATION_VARIANCE, RECONCILIATION_VARIANCE, TRANSFORMER_OUTPUT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "Evidence-list search text. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "source",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, JOURNEY, EXCLUSION_AUDIT, RULE_HIT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "stage",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SELECTION, TRANSACTION_JOIN, TRANSFORMATION, EXCLUSION, RULE_HIT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "outcome",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, ERROR, PENDING, EXCLUDED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, FAILED, ERROR, EXCLUDED, NOT_YET_REPORTED, REPORTED, NOT_REPORTED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "sortDirection",
+                  "value": "DESC",
+                  "description": "Allowed: ASC, DESC. Default: DESC.",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "Zero-based page. Min 0. Default: 0.",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "100",
+                  "description": "Page size. Min 1, max 200. Default: 100.",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "{{nextCursor}}",
+                  "description": "Opaque nextCursor from the previous page. Takes precedence over page. Default: empty.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List evidence scoped to one reconciliation batch. The response may indicate that a metric is aggregate-only. Copy the selected record's batchId, identifier, and recordKey for batch detail."
+          },
+          "response": []
+        },
+        {
+          "name": "Get period evidence report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/period-report?fromDate={{fromDate}}&toDate={{toDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "period-report"
+              ],
+              "query": [
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchIdFilter}}",
+                  "description": "Optional case-insensitive partial batch ID. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "Evidence-list search text. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "outcome",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, ERROR, PENDING, EXCLUDED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, FAILED, ERROR, EXCLUDED, NOT_YET_REPORTED, REPORTED, NOT_REPORTED. Default: ALL.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List evidence across a reporting period. Enable optional status, outcome, reason, and batch filters as needed. Copy the selected record's batchId, identifier, and recordKey for period detail."
+          },
+          "response": []
+        },
+        {
+          "name": "List period batch IDs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/period-report/batches?fromDate={{fromDate}}&toDate={{toDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "period-report",
+                "batches"
+              ],
+              "query": [
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List distinct batch IDs in the matching period, country, and report-group scope."
+          },
+          "response": []
+        },
+        {
+          "name": "Search by MTCN or external transaction ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/search?field={{searchField}}&query={{searchQuery}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "field",
+                  "value": "{{searchField}}",
+                  "description": "Search field. Allowed: MTCN, EXTERNAL_TXN_ID. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "query",
+                  "value": "{{searchQuery}}",
+                  "description": "MTCN or external transaction key, depending on field. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD.",
+                  "disabled": true
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD.",
+                  "disabled": true
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Search across report groups by default. To scope the search, enable both dates together. Country and report-group filters apply only with a period."
+          },
+          "response": []
+        },
+        {
+          "name": "Get batch transaction detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/detail?scope=BATCH&reportGroupId={{reportGroupId}}&batchId={{batchId}}&identifier={{identifier}}&recordKey={{recordKey}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "detail"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "BATCH",
+                  "description": "Allowed: BATCH, PERIOD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID. Min 1. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchId}}",
+                  "description": "Exact evidence batch ID from the selected row. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "identifier",
+                  "value": "{{identifier}}",
+                  "description": "Identifier from the selected evidence row. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD.",
+                  "disabled": true
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD.",
+                  "disabled": true
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "metric",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SELECTED, ATTEMPTS_FOUND, MISSING, ACTIVITY_MISSING, EXPECTED_ELIGIBLE, ACTUAL_ELIGIBLE, TRANSFORMED, FAILED, EXPECTED_REPORTABLE, ACTUAL_REPORTABLE, EXCLUDED, SIMULATED, ALREADY_REPORTED, SOFT_DEDUP, FILTERED, SKIPPED, FILTRATION_VARIANCE, RECONCILIATION_VARIANCE, TRANSFORMER_OUTPUT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "source",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, JOURNEY, EXCLUSION_AUDIT, RULE_HIT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "stage",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SELECTION, TRANSACTION_JOIN, TRANSFORMATION, EXCLUSION, RULE_HIT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "outcome",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, ERROR, PENDING, EXCLUDED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, FAILED, ERROR, EXCLUDED, NOT_YET_REPORTED, REPORTED, NOT_REPORTED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reason",
+                  "value": "",
+                  "description": "Exact dashboard reason bucket. Used with EXCLUDED or NOT_REPORTED. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchScopedExcluded",
+                  "value": "false",
+                  "description": "For EXCLUDED, use true to match batch-scoped reconciliation totals. Default: false.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchIdFilter",
+                  "value": "{{batchIdFilter}}",
+                  "description": "Partial batch filter from the original period report, if used. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "recordKey",
+                  "value": "{{recordKey}}",
+                  "description": "Record key from the same evidence row as identifier. Required for this request.",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Expand an evidence row from the batch report. Copy the row's exact batchId, identifier, and recordKey and use its reportGroupId. Match the original list filters where applicable. The response may contain personal data."
+          },
+          "response": []
+        },
+        {
+          "name": "Get period transaction detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/detail?scope=PERIOD&batchId={{batchId}}&identifier={{identifier}}&fromDate={{fromDate}}&toDate={{toDate}}&recordKey={{recordKey}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "detail"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "PERIOD",
+                  "description": "Allowed: BATCH, PERIOD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID. Min 1.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchId}}",
+                  "description": "Exact evidence batch ID from the selected row. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "identifier",
+                  "value": "{{identifier}}",
+                  "description": "Identifier from the selected evidence row. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "fromDate",
+                  "value": "{{fromDate}}",
+                  "description": "Inclusive start, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "{{toDate}}",
+                  "description": "Inclusive end, YYYY-MM-DD. Required for this request.",
+                  "disabled": false
+                },
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "metric",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SELECTED, ATTEMPTS_FOUND, MISSING, ACTIVITY_MISSING, EXPECTED_ELIGIBLE, ACTUAL_ELIGIBLE, TRANSFORMED, FAILED, EXPECTED_REPORTABLE, ACTUAL_REPORTABLE, EXCLUDED, SIMULATED, ALREADY_REPORTED, SOFT_DEDUP, FILTERED, SKIPPED, FILTRATION_VARIANCE, RECONCILIATION_VARIANCE, TRANSFORMER_OUTPUT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "source",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, JOURNEY, EXCLUSION_AUDIT, RULE_HIT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "stage",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SELECTION, TRANSACTION_JOIN, TRANSFORMATION, EXCLUSION, RULE_HIT. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "outcome",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, ERROR, PENDING, EXCLUDED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, SUCCESS, FAILED, ERROR, EXCLUDED, NOT_YET_REPORTED, REPORTED, NOT_REPORTED. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reason",
+                  "value": "",
+                  "description": "Exact dashboard reason bucket. Used with EXCLUDED or NOT_REPORTED. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchScopedExcluded",
+                  "value": "false",
+                  "description": "For EXCLUDED, use true to match batch-scoped reconciliation totals. Default: false.",
+                  "disabled": true
+                },
+                {
+                  "key": "batchIdFilter",
+                  "value": "{{batchIdFilter}}",
+                  "description": "Partial batch filter from the original period report, if used. Default: empty.",
+                  "disabled": true
+                },
+                {
+                  "key": "recordKey",
+                  "value": "{{recordKey}}",
+                  "description": "Record key from the same evidence row as identifier. Required for this request.",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Expand an evidence row from the period report. Copy the row's exact batchId, identifier, and recordKey. Match the original date window and filters, including reportGroupId only when the original period report used it. The response may contain personal data."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Report Configuration",
+      "item": [
+        {
+          "name": "Get filter options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/report-configs/filter-options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "report-configs",
+                "filter-options"
+              ]
+            },
+            "description": "List supported country and report-type filters."
+          },
+          "response": []
+        },
+        {
+          "name": "List report groups",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/report-configs/report-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "report-configs",
+                "report-groups"
+              ]
+            },
+            "description": "List report-group options used by the dashboard."
+          },
+          "response": []
+        },
+        {
+          "name": "List report configurations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/report-configs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "report-configs"
+              ],
+              "query": [
+                {
+                  "key": "country",
+                  "value": "{{country}}",
+                  "description": "Active country code or ALL. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "Allowed: ALL, ACTIVE, INACTIVE. Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportType",
+                  "value": "ALL",
+                  "description": "Default: ALL.",
+                  "disabled": true
+                },
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List report configurations and their summary. Copy reportGroupId, reportSelectionVersionId, and transformerVersionId from a selected configuration."
+          },
+          "response": []
+        },
+        {
+          "name": "Get report configuration details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/report-configs/:reportGroupId/:reportSelectionVersionId/:transformerVersionId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "report-configs",
+                ":reportGroupId",
+                ":reportSelectionVersionId",
+                ":transformerVersionId"
+              ],
+              "variable": [
+                {
+                  "key": "reportGroupId",
+                  "value": "{{reportGroupId}}",
+                  "description": "Exact report group ID. Min 1. Required for this request."
+                },
+                {
+                  "key": "reportSelectionVersionId",
+                  "value": "{{reportSelectionVersionId}}",
+                  "description": "Min 1. Required for this request."
+                },
+                {
+                  "key": "transformerVersionId",
+                  "value": "{{transformerVersionId}}",
+                  "description": "Required for this request."
+                }
+              ]
+            },
+            "description": "Get one configuration version using its report group, selection version, and transformer version."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Operations and API Docs",
+      "item": [
+        {
+          "name": "Check backend and database",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                ""
+              ]
+            },
+            "description": "Pharos readiness endpoint. Start here to check the local service and database connectivity."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Actuator health",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Spring Boot health status."
+          },
+          "response": []
+        },
+        {
+          "name": "Get build information",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/info",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "info"
+              ]
+            },
+            "description": "Spring Boot Actuator application and build information when configured."
+          },
+          "response": []
+        },
+        {
+          "name": "List metrics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "metrics"
+              ]
+            },
+            "description": "List the available Actuator metric names."
+          },
+          "response": []
+        },
+        {
+          "name": "Get one metric",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/metrics/:metricName",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "metrics",
+                ":metricName"
+              ],
+              "query": [
+                {
+                  "key": "tag",
+                  "value": "area:heap",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "metricName",
+                  "value": "{{metricName}}",
+                  "description": "Required for this request."
+                }
+              ]
+            },
+            "description": "Get measurements for a metric listed by the metrics endpoint. Enable the optional tag as key:value; repeat the parameter for multiple tag filters."
+          },
+          "response": []
+        },
+        {
+          "name": "Get OpenAPI JSON",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v3/api-docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": "Get the backend's generated OpenAPI contract."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8085",
+      "type": "string",
+      "description": "Backend origin or deployed API base URL. Omit the trailing slash."
+    },
+    {
+      "key": "fromDate",
+      "value": "2026-09-01",
+      "type": "string",
+      "description": "Sample inclusive reporting start date. Change to a period with data."
+    },
+    {
+      "key": "toDate",
+      "value": "2026-09-30",
+      "type": "string",
+      "description": "Sample inclusive reporting end date."
+    },
+    {
+      "key": "country",
+      "value": "ALL",
+      "type": "string",
+      "description": "ALL or an active country code from the filter-options request."
+    },
+    {
+      "key": "reportGroupId",
+      "value": "1",
+      "type": "string",
+      "description": "Sample ID. Copy the ID from Batch Explorer, Report Config, or the selected evidence row as appropriate."
+    },
+    {
+      "key": "batchId",
+      "value": "B1",
+      "type": "string",
+      "description": "Sample exact evidence or reconciliation batch ID. Copy the value from the source list."
+    },
+    {
+      "key": "batchIdFilter",
+      "value": "",
+      "type": "string",
+      "description": "Optional partial batch ID filter. For period detail, use the original period report's batch filter."
+    },
+    {
+      "key": "sequenceNumber",
+      "value": "1",
+      "type": "string",
+      "description": "Reconciliation sequence number from the selected batch."
+    },
+    {
+      "key": "reportSelectionVersionId",
+      "value": "1",
+      "type": "string",
+      "description": "Selection version ID from the selected report configuration."
+    },
+    {
+      "key": "transformerVersionId",
+      "value": "tv",
+      "type": "string",
+      "description": "Transformer version ID from the selected report configuration."
+    },
+    {
+      "key": "identifier",
+      "value": "1",
+      "type": "string",
+      "description": "Sample transaction identifier. Copy the value from the selected evidence row."
+    },
+    {
+      "key": "recordKey",
+      "value": "k",
+      "type": "string",
+      "description": "Sample record key. Copy the value from the same evidence row as identifier."
+    },
+    {
+      "key": "searchField",
+      "value": "MTCN",
+      "type": "string",
+      "description": "MTCN or EXTERNAL_TXN_ID."
+    },
+    {
+      "key": "searchQuery",
+      "value": "123",
+      "type": "string",
+      "description": "Sample MTCN or external transaction key, according to searchField."
+    },
+    {
+      "key": "nextCursor",
+      "value": "",
+      "type": "string",
+      "description": "Copy nextCursor from the previous evidence page when using cursor pagination."
+    },
+    {
+      "key": "metricName",
+      "value": "jvm.memory.used",
+      "type": "string",
+      "description": "Metric name returned by List metrics."
+    }
+  ]
+}
