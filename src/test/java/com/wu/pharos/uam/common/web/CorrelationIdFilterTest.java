@@ -45,7 +45,7 @@ class CorrelationIdFilterTest {
   @ParameterizedTest
   @ValueSource(ints = {200, 400, 401, 403, 404, 500})
   void logsEveryApiOutcomeWithTheResponseCorrelationId(int status) throws Exception {
-    var request = new MockHttpServletRequest("GET", "/api/v1/accounts");
+    var request = new MockHttpServletRequest("GET", "/v1/accounts");
     request.addHeader("x-api-key", "do-not-log-me");
     request.addHeader(CorrelationIdFilter.HEADER, "untrusted-caller-id");
     request.setQueryString("secret=do-not-log-query");
@@ -65,7 +65,7 @@ class CorrelationIdFilterTest {
       assertThat(event.getFormattedMessage()).doesNotContain("do-not-log", "Bearer", "secret=");
     });
     var completion = logs.list.getLast();
-    assertThat(completion.getFormattedMessage()).contains("status=" + status, "durationMs=", "path=/api/v1/accounts");
+    assertThat(completion.getFormattedMessage()).contains("status=" + status, "durationMs=", "path=/v1/accounts");
     assertThat(completion.getMDCPropertyMap()).containsEntry("caller", "ipass-service");
     assertThat(completion.getLevel()).isEqualTo(status >= 500 ? Level.ERROR : status >= 400 ? Level.WARN : Level.INFO);
     assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
@@ -76,7 +76,7 @@ class CorrelationIdFilterTest {
     Map<String, String> previous = Map.of("correlationId", "parent", "caller", "parent-caller", "other", "retained");
     MDC.setContextMap(previous);
     var response = new MockHttpServletResponse();
-    assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/accounts"), response, (req, res) -> {
+    assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest("GET", "/v1/accounts"), response, (req, res) -> {
       throw new ServletException("private-details");
     }))
       .isInstanceOf(ServletException.class);
@@ -96,7 +96,7 @@ class CorrelationIdFilterTest {
 
   @Test
   void callerIsUnattributedWithoutAServerPrincipalAndIdentityHeadersAreNotTrusted() throws Exception {
-    var request = new MockHttpServletRequest("GET", "/api/v1/accounts");
+    var request = new MockHttpServletRequest("GET", "/v1/accounts");
     request.addHeader("x-api-key", "private-key");
     request.addHeader("Authorization", "Bearer private-token");
     request.addHeader("X-Caller", "forged-caller");
@@ -113,7 +113,7 @@ class CorrelationIdFilterTest {
 
   @Test
   void serverEstablishedPrincipalCanSupplyCallerContextWithoutCredentialValidation() throws Exception {
-    var request = new MockHttpServletRequest("GET", "/api/v1/accounts");
+    var request = new MockHttpServletRequest("GET", "/v1/accounts");
     request.setUserPrincipal(() -> "ipass-service");
     filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
       assertThat(MDC.get(CorrelationIdFilter.CALLER_KEY)).isEqualTo("ipass-service");
@@ -124,13 +124,13 @@ class CorrelationIdFilterTest {
   private String requestOnWorker() throws Exception {
     assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
     var response = new MockHttpServletResponse();
-    filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/accounts"), response, (req, res) -> {});
+    filter.doFilter(new MockHttpServletRequest("GET", "/v1/accounts"), response, (req, res) -> {});
     return response.getHeader(CorrelationIdFilter.HEADER);
   }
 
   @Test
   void controlCharactersCannotCreateExtraLogLines() throws Exception {
-    filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/\r\nforged\tentry"), new MockHttpServletResponse(), (req, res) -> {});
+    filter.doFilter(new MockHttpServletRequest("GET", "/v1/\r\nforged\tentry"), new MockHttpServletResponse(), (req, res) -> {});
     assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain("\r", "\n", "\t"));
   }
 }

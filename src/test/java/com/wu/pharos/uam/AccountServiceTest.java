@@ -131,6 +131,8 @@ class AccountServiceTest {
     assertThat(page.accounts()).hasSize(1);
     assertThat(page.accounts().get(0).iPassRoles()).hasSize(1);
     assertThat(page.hasNext()).isTrue();
+    verify(employees).findAllBy(PageRequest.of(0, 1,
+        Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId"))));
   }
 
   @Test
@@ -158,7 +160,8 @@ class AccountServiceTest {
     assertThat(result.hasNext()).isTrue();
     var pageable = ArgumentCaptor.forClass(Pageable.class);
     verify(employees).findByRoleDisplayName(eq(displayName), pageable.capture());
-    assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by("employeeId"));
+    assertThat(pageable.getValue().getSort()).isEqualTo(
+        Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId")));
     verify(employees, never()).findAllBy(any(Pageable.class));
     verifyNoInteractions(roles, audit);
   }

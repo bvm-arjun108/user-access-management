@@ -51,16 +51,16 @@ mvn test
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/v1/accounts` | Complete accounts for daily aggregation; optional roleDisplayName filter |
-| GET | `/api/v1/accounts/{employeeId}` | Existing-account check and full profile |
-| GET | `/api/v1/roles` | Stored full role definitions for aggregation |
-| POST | `/api/v1/accounts` | Create ENABLED account with initial approved roles |
-| PUT | `/api/v1/accounts/{employeeId}/profile` | Replace complete mutable employee profile |
-| POST | `/api/v1/accounts/{employeeId}/roles` | Add one complete role; retain other roles |
-| DELETE | `/api/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one role; JSON body contains removedAt |
-| PUT | `/api/v1/accounts/{employeeId}/status` | Enable/disable; retain profile and roles |
-| DELETE | `/api/v1/accounts/{employeeId}/terminate` | Final deletion with retained audit; JSON body contains terminatedAt |
-| GET | `/api/v1/audit-events` | Pharos internal audit history only |
+| GET | `/v1/accounts` | Complete accounts for daily aggregation; optional roleDisplayName filter |
+| GET | `/v1/accounts/{employeeId}` | Existing-account check and full profile |
+| GET | `/v1/roles` | Stored full role definitions for aggregation |
+| POST | `/v1/accounts` | Create ENABLED account with initial approved roles |
+| PUT | `/v1/accounts/{employeeId}/profile` | Replace complete mutable employee profile |
+| POST | `/v1/accounts/{employeeId}/roles` | Add one complete role; retain other roles |
+| DELETE | `/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one role; JSON body contains removedAt |
+| PUT | `/v1/accounts/{employeeId}/status` | Enable/disable; retain profile and roles |
+| DELETE | `/v1/accounts/{employeeId}/terminate` | Final deletion with retained audit; JSON body contains terminatedAt |
+| GET | `/v1/audit-events` | Pharos internal audit history only |
 
 The [Confluence handoff](docs/ipass-handoff/README.md) contains the current integration guide, Atlassian storage-format page and portable OpenAPI attachment.
 
@@ -76,7 +76,7 @@ Swagger contains the full schemas, rules and examples. Its source of truth is [t
 - Repeated add/remove/status operations return success without duplicate assignments or resetting assignedAt/statusChangedAt. Repeated creation returns 400. A successful change and its append-only audit record commit together; rejected and unchanged requests do not create change events.
 - Disable retains roles. Termination deletes the current employee and assignments. Audit snapshots remain. Rehire uses fresh creation and only newly supplied roles; old access is never restored automatically.
 - Original source times remain distinct from iPass snapshot refresh and Pharos processing time. Unknown source times stay null. Pharos normalizes instants to UTC with PostgreSQL microsecond precision.
-- `GET /api/v1/accounts?roleDisplayName=KYC_ANALYST_QA` filters by exact, case-sensitive role display name. Matching accounts appear once, with their full profiles and all assigned roles; disabled accounts are included. No matches returns an empty page. Omit the filter to list all accounts.
+- `GET /v1/accounts?roleDisplayName=KYC_ANALYST_QA` filters by exact, case-sensitive role display name. Matching accounts appear once, with their full profiles and all assigned roles; disabled accounts are included. No matches returns an empty page. Omit the filter to list all accounts.
 - List accounts/roles use page=0, size=100 (maximum 500), hasNext and stable ID sorting. Account reads contain current assignments only. Audit is newest-first and can be filtered by employeeId, including deleted accounts and earlier lifecycles.
 
 ## Code and data

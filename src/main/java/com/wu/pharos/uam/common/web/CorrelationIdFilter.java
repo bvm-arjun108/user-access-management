@@ -43,7 +43,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     // Exclude query strings and bodies; constrain user-controlled text to a single log line.
     String path = request.getRequestURI().replaceAll("[\r\n\t]", "_");
     path = path.substring(0, Math.min(path.length(), 256));
-    boolean apiRequest = path.startsWith(request.getContextPath() + "/api/");
+    boolean apiRequest = path.startsWith(request.getContextPath() + "/v1/");
     try {
       if (apiRequest) {
         LOG.info("Request started path={}", path);

@@ -46,15 +46,15 @@ security:
 - ApiGatewayKey: []
   GatewayAuthorization: []
 paths:
-  /api/v1/accounts:
+  /v1/accounts:
     get:
       tags:
       - User accounts
       operationId: listAccounts
       summary: List user accounts
       description: >-
-        Lists employee profiles, account status, and assigned roles for daily reconciliation. Includes enabled
-        and disabled accounts, sorted by `employeeId`.
+        Lists enabled and disabled Pharos accounts with their profiles, status, and roles.
+        Sorts by first name, last name, then `employeeId`.
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/Size'
@@ -94,6 +94,46 @@ paths:
                   summary: Enabled employee and temporarily disabled contractor
                   value:
                     accounts:
+                    - employeeId: CNT200731
+                      oktaAccountId: 00u9v4b6n8M3pQrSt0h7
+                      sourceSystem: VNDLY
+                      firstName: Elena
+                      middleName: M
+                      lastName: Garcia
+                      email: null
+                      employmentStatus: ACTIVE
+                      hireDate: '2026-12-01'
+                      terminationDate: null
+                      employeeClass: Contractor
+                      supplier: Example Staffing
+                      companyName: Western Union
+                      country: CRI
+                      businessUnit: Latin America
+                      city: San Jose
+                      employeeUpdatedAt: null
+                      employeeLastSyncedAt: '2026-12-11T14:00:00Z'
+                      manager:
+                        employeeId: WU100210
+                        firstName: Maya
+                        middleName: R
+                        lastName: Patel
+                      jobDetails:
+                        department: null
+                        jobCode: null
+                        jobTitle: null
+                        jobFamilyGroup: null
+                        jobFamily: null
+                      iPassRoles:
+                      - entitlementValue: 00ggs68n75432uvwx
+                        entitlementType: roles
+                        displayName: GSI_ANALYST_QA
+                        roleDescription: GSI Analyst access in Pharos QA
+                        isPharosGroup: true
+                        isAvailableForRequest: true
+                        isPrivileged: false
+                        assignedAt: null
+                      accountStatus: DISABLED
+                      statusChangedAt: '2026-12-16T04:00:02Z'
                     - employeeId: WU100482
                       oktaAccountId: 00u8k3m5n7P2qRsTu0h7
                       sourceSystem: WORKDAY
@@ -142,46 +182,6 @@ paths:
                         assignedAt: '2026-12-12T15:00:00Z'
                       accountStatus: ENABLED
                       statusChangedAt: '2026-12-11T14:00:02Z'
-                    - employeeId: CNT200731
-                      oktaAccountId: 00u9v4b6n8M3pQrSt0h7
-                      sourceSystem: VNDLY
-                      firstName: Elena
-                      middleName: M
-                      lastName: Garcia
-                      email: null
-                      employmentStatus: ACTIVE
-                      hireDate: '2026-12-01'
-                      terminationDate: null
-                      employeeClass: Contractor
-                      supplier: Example Staffing
-                      companyName: Western Union
-                      country: CRI
-                      businessUnit: Latin America
-                      city: San Jose
-                      employeeUpdatedAt: null
-                      employeeLastSyncedAt: '2026-12-11T14:00:00Z'
-                      manager:
-                        employeeId: WU100210
-                        firstName: Maya
-                        middleName: R
-                        lastName: Patel
-                      jobDetails:
-                        department: null
-                        jobCode: null
-                        jobTitle: null
-                        jobFamilyGroup: null
-                        jobFamily: null
-                      iPassRoles:
-                      - entitlementValue: 00ggs68n75432uvwx
-                        entitlementType: roles
-                        displayName: GSI_ANALYST_QA
-                        roleDescription: GSI Analyst access in Pharos QA
-                        isPharosGroup: true
-                        isAvailableForRequest: true
-                        isPrivileged: false
-                        assignedAt: null
-                      accountStatus: DISABLED
-                      statusChangedAt: '2026-12-16T04:00:02Z'
                     page: 0
                     size: 100
                     hasNext: false
@@ -252,7 +252,7 @@ paths:
       - Create account
       operationId: createAccount
       summary: Create Pharos account with initial roles
-      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. On 404, call this API with current
+      description: '**Check first:** iPass calls GET /v1/accounts/{employeeId}. On 404, call this API with current
         employee details and initial approved role(s). On 200, use the appropriate update, add-role or account-status
         operation instead.
 
@@ -469,18 +469,18 @@ paths:
           $ref: '#/components/responses/Error403'
         '500':
           $ref: '#/components/responses/Error500'
-  /api/v1/accounts/{employeeId}/status:
+  /v1/accounts/{employeeId}/status:
     put:
       tags:
       - Account lifecycle
       operationId: changeAccountStatus
       summary: Disable or enable Pharos account
-      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call this API only after a 200
+      description: '**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call this API only after a 200
         response confirms the account exists. Unknown or deleted accounts return 404.
 
 
         **Request:** employeeId is in the URI. Send accountStatus and statusEffectiveAt in the JSON body. Use null
-        for statusEffectiveAt when the original source time is unavailable. For example: `PUT /api/v1/accounts/WU100482/status`.
+        for statusEffectiveAt when the original source time is unavailable. For example: `PUT /v1/accounts/WU100482/status`.
 
 
         - **Disable:** set accountStatus to DISABLED and block Pharos access. Employee details, role assignments
@@ -594,7 +594,7 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
-  /api/v1/accounts/{employeeId}:
+  /v1/accounts/{employeeId}:
     get:
       tags:
       - User accounts
@@ -762,13 +762,13 @@ paths:
                     iPassRoles: []
                     accountStatus: ENABLED
                     statusChangedAt: '2026-12-11T14:00:02Z'
-  /api/v1/accounts/{employeeId}/profile:
+  /v1/accounts/{employeeId}/profile:
     put:
       tags:
       - Update user details
       operationId: updateAccount
       summary: Update user details
-      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Update user details only
+      description: '**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Update user details only
         after a 200 response confirms the account exists. On 404, do not update; use Create account with approved
         initial roles when provisioning a new account.
 
@@ -916,7 +916,7 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
-  /api/v1/roles:
+  /v1/roles:
     get:
       tags:
       - Pharos roles
@@ -989,13 +989,13 @@ paths:
                     page: 0
                     size: 100
                     hasNext: false
-  /api/v1/accounts/{employeeId}/roles:
+  /v1/accounts/{employeeId}/roles:
     post:
       tags:
       - Manage assigned roles
       operationId: addRole
       summary: Add Pharos role
-      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Add role only when Get
+      description: '**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Add role only when Get
         user account returns 200, confirming that the account exists in Pharos. On 404, use Create account with
         the initial approved role(s) instead. Other error responses do not confirm that the account exists.
 
@@ -1097,18 +1097,18 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
-  /api/v1/accounts/{employeeId}/roles/{entitlementValue}:
+  /v1/accounts/{employeeId}/roles/{entitlementValue}:
     delete:
       tags:
       - Manage assigned roles
       operationId: removeRole
       summary: Remove Pharos role
-      description: '**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Remove role only after
+      description: '**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Remove role only after
         a 200 response confirms the account exists. On 404, do not create an account to remove a role; no current
         account is available to update.
 
 
-        For example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/api/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.
+        For example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.
 
 
         - **Request:** send employeeId and the alphanumeric entitlementValue in the URL, not the display name. Send
@@ -1192,7 +1192,7 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
-  /api/v1/accounts/{employeeId}/terminate:
+  /v1/accounts/{employeeId}/terminate:
     delete:
       tags:
       - Account lifecycle
@@ -1203,7 +1203,7 @@ paths:
 
 
         **Request:** employeeId is in the URI. Send the original Workday/VNDLY terminatedAt in the JSON body, or
-        null when the source timestamp is unavailable. For example: `DELETE /api/v1/accounts/WU100482/terminate`.
+        null when the source timestamp is unavailable. For example: `DELETE /v1/accounts/WU100482/terminate`.
 
 
         - **Check first:** iPass calls Get user account. On 200, call this API for final termination. On 404, there
@@ -1317,7 +1317,7 @@ paths:
           $ref: '#/components/responses/Error403'
         '500':
           $ref: '#/components/responses/Error500'
-  /api/v1/audit-events:
+  /v1/audit-events:
     get:
       tags:
       - Pharos internal audit
@@ -2634,8 +2634,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Account'
-          description: User accounts on this page, ordered by employeeId ascending. Empty when no accounts match
-            the page.
+          description: User accounts on this page. Names sort case-insensitively by first name, then last name,
+            with employeeId breaking ties. Empty when no accounts match the page.
         page:
           type: integer
           minimum: 0

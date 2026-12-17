@@ -169,7 +169,7 @@
         </table>
         <div class="check">
           <h3>Connection check</h3>
-          <pre><code>GET /api/v1/accounts?page=0&amp;size=1</code></pre>
+          <pre><code>GET /v1/accounts?page=0&amp;size=1</code></pre>
           <p class="muted"><code>200 OK</code> confirms access, even if <code>accounts</code> is empty.</p>
         </div>
       </div>
@@ -177,19 +177,19 @@
 
     <section aria-labelledby="provision">
       <h2 id="provision">Provision approved access</h2>
-      <p class="request">After approval, look up the employee with <code>GET /api/v1/accounts/{employeeId}</code>.</p>
+      <p class="request">After approval, look up the employee with <code>GET /v1/accounts/{employeeId}</code>.</p>
       <table class="outcomes">
         <thead><tr><th scope="col">Lookup result</th><th scope="col">Next request</th></tr></thead>
         <tbody>
           <tr>
             <td><code class="status">404</code></td>
             <td><strong>Create the account</strong> with the employee profile and initial approved roles.
-              <code class="route">POST /api/v1/accounts</code></td>
+              <code class="route">POST /v1/accounts</code></td>
           </tr>
           <tr>
             <td><code class="status">200</code></td>
             <td><strong>Add the approved role</strong> to the existing account.
-              <code class="route">POST /api/v1/accounts/<wbr>{employeeId}/roles</code></td>
+              <code class="route">POST /v1/accounts/<wbr>{employeeId}/roles</code></td>
           </tr>
         </tbody>
       </table>
@@ -201,43 +201,43 @@
         <thead><tr><th scope="col">Endpoint</th><th scope="col">What it does</th></tr></thead>
         <tbody>
           <tr>
-            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts</code></td>
-            <td>List accounts and assigned roles for reconciliation. Optionally filter by role display name.</td>
+            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts</code></td>
+            <td>List accounts by employee name. Optionally filter by role display name.</td>
           </tr>
           <tr>
-            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts<wbr>/{employeeId}</code></td>
+            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts<wbr>/{employeeId}</code></td>
             <td>Look up one account with its profile, status, and roles.</td>
           </tr>
           <tr>
-            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/roles</code></td>
+            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/v1<wbr>/roles</code></td>
             <td>List role definitions stored in Pharos for reconciliation.</td>
           </tr>
           <tr>
-            <td><strong class="method method-post">POST</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts</code></td>
+            <td><strong class="method method-post">POST</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts</code></td>
             <td>Create an enabled account with its initial approved roles.</td>
           </tr>
           <tr>
-            <td><strong class="method method-put">PUT</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/profile</code></td>
+            <td><strong class="method method-put">PUT</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/profile</code></td>
             <td>Replace the employee profile while keeping the account status and roles.</td>
           </tr>
           <tr>
-            <td><strong class="method method-post">POST</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/roles</code></td>
+            <td><strong class="method method-post">POST</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/roles</code></td>
             <td>Add one approved role to an existing account.</td>
           </tr>
           <tr>
-            <td><strong class="method method-delete">DELETE</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/roles<wbr>/{entitlementValue}</code></td>
+            <td><strong class="method method-delete">DELETE</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/roles<wbr>/{entitlementValue}</code></td>
             <td>Remove one role assignment by its entitlement ID.</td>
           </tr>
           <tr>
-            <td><strong class="method method-put">PUT</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/status</code></td>
+            <td><strong class="method method-put">PUT</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/status</code></td>
             <td>Disable or enable access while retaining role assignments.</td>
           </tr>
           <tr>
-            <td><strong class="method method-delete">DELETE</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/terminate</code></td>
+            <td><strong class="method method-delete">DELETE</strong> <code class="endpoint"><wbr>/v1<wbr>/accounts<wbr>/{employeeId}<wbr>/terminate</code></td>
             <td>Delete the account and its assignments while retaining audit history.</td>
           </tr>
           <tr>
-            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/api<wbr>/v1<wbr>/audit-events</code></td>
+            <td><strong class="method method-get">GET</strong> <code class="endpoint"><wbr>/v1<wbr>/audit-events</code></td>
             <td><strong>Pharos internal only.</strong> Read the history of account and role changes.</td>
           </tr>
         </tbody>

@@ -6,7 +6,7 @@ import com.wu.pharos.uam.common.web.RequestParameters;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/audit-events")
+@RequestMapping("/v1/audit-events")
 public class AuditController {
   private final AuditService service;
 

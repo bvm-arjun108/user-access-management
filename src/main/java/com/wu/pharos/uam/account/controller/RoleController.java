@@ -6,7 +6,7 @@ import com.wu.pharos.uam.common.web.RequestParameters;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/roles")
+@RequestMapping("/v1/roles")
 public class RoleController {
   private final AccountService service;
 

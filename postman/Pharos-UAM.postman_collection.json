@@ -3,7 +3,7 @@
     "_postman_id": "e233cc04-28e9-48ec-8b5e-fce2551ed561",
     "name": "Pharos UAM API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Pharos account provisioning, employee profiles, approved roles and reconciliation. Authentication and authorization are enforced by AWS API Gateway and its Lambda authorizer, before requests reach EKS.\n\n## 1. Base URL and environments\n\nSet `baseUrl` to the agreed shared gateway URL, without a trailing slash. Shared test and production URLs are to be provided by Pharos. The initial `http://127.0.0.1:8083` value is direct developer-local testing only. Paths remain `/api/v1/...`; no environment URI/body parameter is required.\n\nInternal audit uses `auditBaseUrl`: direct local URL initially, restricted internal gateway in shared deployments. Do not expose this route through the external iPass gateway.\n\n## 2. Authorization — both headers required through AWS\n\n| Header | Value | Validated by |\n| --- | --- | --- |\n| `x-api-key` | Environment API key | API Gateway |\n| `Authorization` | `Bearer <access-token>` | Lambda authorizer |\n\nSet `apiKey` and `accessToken` in collection Variables. Collection API Key authorization adds x-api-key; each request explicitly includes Authorization. Enter the access token without a prefix because the header adds Bearer. Credentials and token-acquisition details are supplied separately by the gateway/security team. Keep real values out of exported collections.\n\nFor authorized internal audit, use `auditBaseUrl`, `auditApiKey` and `auditAccessToken`. These are Postman client settings for the internal gateway, not keys or validation configured in Spring Boot.\n\nDirect local calls require no credentials; leave variables blank. There is no Spring security flag. Direct access to the deployed EKS service must be restricted to trusted gateway/network paths.\n\n## 3. Test connectivity\n\nCall **List all accounts** with `page=0`, `pageSize=1`; restore pageSize afterward. No separate connection-test API is needed.\n\n```bash\ncurl --request GET \\\n  --url '<PHAROS_GATEWAY_BASE_URL>/api/v1/accounts?page=0&size=1' \\\n  --header 'Accept: application/json' \\\n  --header 'x-api-key: <ENVIRONMENT_API_KEY>' \\\n  --header 'Authorization: Bearer <ACCESS_TOKEN>'\n```\n\nExpect HTTP 200, an account page (possibly empty) and X-Correlation-ID. Gateway 401/403 responses have gateway-defined bodies and request identifiers; they may never reach Pharos or appear in application logs. Use gateway/Lambda logs for authentication failures.\n\n## 4. Requests and examples\n\nAll 10 operations are included, with complete employee/contractor payloads, saved responses, role filtering, status changes and internal audit. Execute requests individually: Get account → Create if 404 → Add role → Filter accounts → Update full profile → Disable → Enable → Remove role → Terminate → Read internal audit.\n\nCreation rejects existing accounts. Disable retains roles; termination removes the current account and assignments while retaining audit snapshots. iPass manages Okta membership separately. Missing caller identity is recorded as unattributed rather than inferred from credentials. Sample data is fictional.\n"
+    "description": "Pharos account provisioning, employee profiles, approved roles and reconciliation. Authentication and authorization are enforced by AWS API Gateway and its Lambda authorizer, before requests reach EKS.\n\n## 1. Base URL and environments\n\nSet `baseUrl` to the agreed shared gateway URL, without a trailing slash. Shared test and production URLs are to be provided by Pharos. The initial `http://127.0.0.1:8083` value is direct developer-local testing only. Paths remain `/v1/...`; no environment URI/body parameter is required.\n\nInternal audit uses `auditBaseUrl`: direct local URL initially, restricted internal gateway in shared deployments. Do not expose this route through the external iPass gateway.\n\n## 2. Authorization — both headers required through AWS\n\n| Header | Value | Validated by |\n| --- | --- | --- |\n| `x-api-key` | Environment API key | API Gateway |\n| `Authorization` | `Bearer <access-token>` | Lambda authorizer |\n\nSet `apiKey` and `accessToken` in collection Variables. Collection API Key authorization adds x-api-key; each request explicitly includes Authorization. Enter the access token without a prefix because the header adds Bearer. Credentials and token-acquisition details are supplied separately by the gateway/security team. Keep real values out of exported collections.\n\nFor authorized internal audit, use `auditBaseUrl`, `auditApiKey` and `auditAccessToken`. These are Postman client settings for the internal gateway, not keys or validation configured in Spring Boot.\n\nDirect local calls require no credentials; leave variables blank. There is no Spring security flag. Direct access to the deployed EKS service must be restricted to trusted gateway/network paths.\n\n## 3. Test connectivity\n\nCall **List all accounts** with `page=0`, `pageSize=1`; restore pageSize afterward. No separate connection-test API is needed.\n\n```bash\ncurl --request GET \\\n  --url '<PHAROS_GATEWAY_BASE_URL>/v1/accounts?page=0&size=1' \\\n  --header 'Accept: application/json' \\\n  --header 'x-api-key: <ENVIRONMENT_API_KEY>' \\\n  --header 'Authorization: Bearer <ACCESS_TOKEN>'\n```\n\nExpect HTTP 200, an account page (possibly empty) and X-Correlation-ID. Gateway 401/403 responses have gateway-defined bodies and request identifiers; they may never reach Pharos or appear in application logs. Use gateway/Lambda logs for authentication failures.\n\n## 4. Requests and examples\n\nAll 10 operations are included, with complete employee/contractor payloads, saved responses, role filtering, status changes and internal audit. Execute requests individually: Get account → Create if 404 → Add role → Filter accounts → Update full profile → Disable → Enable → Remove role → Terminate → Read internal audit.\n\nCreation rejects existing accounts. Disable retains roles; termination removes the current account and assignments while retaining audit snapshots. iPass manages Okta membership separately. Missing caller identity is recorded as unattributed rather than inferred from credentials. Sample data is fictional.\n"
   },
   "auth": {
     "type": "apikey",
@@ -155,12 +155,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts?page={{page}}&size={{pageSize}}",
+              "raw": "{{baseUrl}}/v1/accounts?page={{page}}&size={{pageSize}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts"
               ],
@@ -177,7 +176,7 @@
                 }
               ]
             },
-            "description": "Lists employee profiles, account status, and assigned roles for daily reconciliation. Includes enabled and disabled accounts, sorted by `employeeId`."
+            "description": "Lists enabled and disabled Pharos accounts with their profiles, status, and roles. Sorts by first name, last name, then `employeeId`."
           },
           "event": [
             {
@@ -214,12 +213,11 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts?page={{page}}&size={{pageSize}}",
+                  "raw": "{{baseUrl}}/v1/accounts?page={{page}}&size={{pageSize}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts"
                   ],
@@ -236,7 +234,7 @@
                     }
                   ]
                 },
-                "description": "Lists employee profiles, account status, and assigned roles for daily reconciliation. Includes enabled and disabled accounts, sorted by `employeeId`."
+                "description": "Lists enabled and disabled Pharos accounts with their profiles, status, and roles. Sorts by first name, last name, then `employeeId`."
               },
               "status": "OK",
               "code": 200,
@@ -248,7 +246,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"accounts\": [\n    {\n      \"employeeId\": \"WU100482\",\n      \"oktaAccountId\": \"00u8k3m5n7P2qRsTu0h7\",\n      \"sourceSystem\": \"WORKDAY\",\n      \"firstName\": \"PharosUser\",\n      \"middleName\": null,\n      \"lastName\": \"Example\",\n      \"email\": \"pharos.user@example.com\",\n      \"employmentStatus\": \"ACTIVE\",\n      \"hireDate\": \"2026-12-01\",\n      \"terminationDate\": null,\n      \"employeeClass\": \"Employee\",\n      \"supplier\": null,\n      \"companyName\": \"Western Union\",\n      \"country\": \"USA\",\n      \"businessUnit\": \"North America\",\n      \"city\": \"Denver\",\n      \"employeeUpdatedAt\": \"2026-12-11T08:00:00Z\",\n      \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n      \"manager\": {\n        \"employeeId\": \"WU100210\",\n        \"firstName\": \"Maya\",\n        \"middleName\": \"R\",\n        \"lastName\": \"Patel\"\n      },\n      \"jobDetails\": {\n        \"department\": \"Financial Crime Compliance\",\n        \"jobCode\": \"2726T\",\n        \"jobTitle\": \"Senior Analyst AML Compliance\",\n        \"jobFamilyGroup\": \"Compliance\",\n        \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n      },\n      \"iPassRoles\": [\n        {\n          \"entitlementValue\": \"00gh35t89786thgf\",\n          \"entitlementType\": \"roles\",\n          \"displayName\": \"KYC_ANALYST_QA\",\n          \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n          \"isPharosGroup\": true,\n          \"isAvailableForRequest\": true,\n          \"isPrivileged\": false,\n          \"assignedAt\": \"2026-12-11T14:00:00Z\"\n        },\n        {\n          \"entitlementValue\": \"00gbk47m98621pqrs\",\n          \"entitlementType\": \"roles\",\n          \"displayName\": \"BKYC_ANALYST_QA\",\n          \"roleDescription\": \"BKYC Analyst access in Pharos QA\",\n          \"isPharosGroup\": true,\n          \"isAvailableForRequest\": true,\n          \"isPrivileged\": false,\n          \"assignedAt\": \"2026-12-12T15:00:00Z\"\n        }\n      ],\n      \"accountStatus\": \"ENABLED\",\n      \"statusChangedAt\": \"2026-12-11T14:00:02Z\"\n    },\n    {\n      \"employeeId\": \"CNT200731\",\n      \"oktaAccountId\": \"00u9v4b6n8M3pQrSt0h7\",\n      \"sourceSystem\": \"VNDLY\",\n      \"firstName\": \"Elena\",\n      \"middleName\": \"M\",\n      \"lastName\": \"Garcia\",\n      \"email\": null,\n      \"employmentStatus\": \"ACTIVE\",\n      \"hireDate\": \"2026-12-01\",\n      \"terminationDate\": null,\n      \"employeeClass\": \"Contractor\",\n      \"supplier\": \"Example Staffing\",\n      \"companyName\": \"Western Union\",\n      \"country\": \"CRI\",\n      \"businessUnit\": \"Latin America\",\n      \"city\": \"San Jose\",\n      \"employeeUpdatedAt\": null,\n      \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n      \"manager\": {\n        \"employeeId\": \"WU100210\",\n        \"firstName\": \"Maya\",\n        \"middleName\": \"R\",\n        \"lastName\": \"Patel\"\n      },\n      \"jobDetails\": {\n        \"department\": null,\n        \"jobCode\": null,\n        \"jobTitle\": null,\n        \"jobFamilyGroup\": null,\n        \"jobFamily\": null\n      },\n      \"iPassRoles\": [\n        {\n          \"entitlementValue\": \"00ggs68n75432uvwx\",\n          \"entitlementType\": \"roles\",\n          \"displayName\": \"GSI_ANALYST_QA\",\n          \"roleDescription\": \"GSI Analyst access in Pharos QA\",\n          \"isPharosGroup\": true,\n          \"isAvailableForRequest\": true,\n          \"isPrivileged\": false,\n          \"assignedAt\": null\n        }\n      ],\n      \"accountStatus\": \"DISABLED\",\n      \"statusChangedAt\": \"2026-12-16T04:00:02Z\"\n    }\n  ],\n  \"page\": 0,\n  \"size\": 100,\n  \"hasNext\": false\n}"
+              "body": "{\n  \"accounts\": [\n    {\n      \"employeeId\": \"CNT200731\",\n      \"oktaAccountId\": \"00u9v4b6n8M3pQrSt0h7\",\n      \"sourceSystem\": \"VNDLY\",\n      \"firstName\": \"Elena\",\n      \"middleName\": \"M\",\n      \"lastName\": \"Garcia\",\n      \"email\": null,\n      \"employmentStatus\": \"ACTIVE\",\n      \"hireDate\": \"2026-12-01\",\n      \"terminationDate\": null,\n      \"employeeClass\": \"Contractor\",\n      \"supplier\": \"Example Staffing\",\n      \"companyName\": \"Western Union\",\n      \"country\": \"CRI\",\n      \"businessUnit\": \"Latin America\",\n      \"city\": \"San Jose\",\n      \"employeeUpdatedAt\": null,\n      \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n      \"manager\": {\n        \"employeeId\": \"WU100210\",\n        \"firstName\": \"Maya\",\n        \"middleName\": \"R\",\n        \"lastName\": \"Patel\"\n      },\n      \"jobDetails\": {\n        \"department\": null,\n        \"jobCode\": null,\n        \"jobTitle\": null,\n        \"jobFamilyGroup\": null,\n        \"jobFamily\": null\n      },\n      \"iPassRoles\": [\n        {\n          \"entitlementValue\": \"00ggs68n75432uvwx\",\n          \"entitlementType\": \"roles\",\n          \"displayName\": \"GSI_ANALYST_QA\",\n          \"roleDescription\": \"GSI Analyst access in Pharos QA\",\n          \"isPharosGroup\": true,\n          \"isAvailableForRequest\": true,\n          \"isPrivileged\": false,\n          \"assignedAt\": null\n        }\n      ],\n      \"accountStatus\": \"DISABLED\",\n      \"statusChangedAt\": \"2026-12-16T04:00:02Z\"\n    },\n    {\n      \"employeeId\": \"WU100482\",\n      \"oktaAccountId\": \"00u8k3m5n7P2qRsTu0h7\",\n      \"sourceSystem\": \"WORKDAY\",\n      \"firstName\": \"PharosUser\",\n      \"middleName\": null,\n      \"lastName\": \"Example\",\n      \"email\": \"pharos.user@example.com\",\n      \"employmentStatus\": \"ACTIVE\",\n      \"hireDate\": \"2026-12-01\",\n      \"terminationDate\": null,\n      \"employeeClass\": \"Employee\",\n      \"supplier\": null,\n      \"companyName\": \"Western Union\",\n      \"country\": \"USA\",\n      \"businessUnit\": \"North America\",\n      \"city\": \"Denver\",\n      \"employeeUpdatedAt\": \"2026-12-11T08:00:00Z\",\n      \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n      \"manager\": {\n        \"employeeId\": \"WU100210\",\n        \"firstName\": \"Maya\",\n        \"middleName\": \"R\",\n        \"lastName\": \"Patel\"\n      },\n      \"jobDetails\": {\n        \"department\": \"Financial Crime Compliance\",\n        \"jobCode\": \"2726T\",\n        \"jobTitle\": \"Senior Analyst AML Compliance\",\n        \"jobFamilyGroup\": \"Compliance\",\n        \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n      },\n      \"iPassRoles\": [\n        {\n          \"entitlementValue\": \"00gh35t89786thgf\",\n          \"entitlementType\": \"roles\",\n          \"displayName\": \"KYC_ANALYST_QA\",\n          \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n          \"isPharosGroup\": true,\n          \"isAvailableForRequest\": true,\n          \"isPrivileged\": false,\n          \"assignedAt\": \"2026-12-11T14:00:00Z\"\n        },\n        {\n          \"entitlementValue\": \"00gbk47m98621pqrs\",\n          \"entitlementType\": \"roles\",\n          \"displayName\": \"BKYC_ANALYST_QA\",\n          \"roleDescription\": \"BKYC Analyst access in Pharos QA\",\n          \"isPharosGroup\": true,\n          \"isAvailableForRequest\": true,\n          \"isPrivileged\": false,\n          \"assignedAt\": \"2026-12-12T15:00:00Z\"\n        }\n      ],\n      \"accountStatus\": \"ENABLED\",\n      \"statusChangedAt\": \"2026-12-11T14:00:02Z\"\n    }\n  ],\n  \"page\": 0,\n  \"size\": 100,\n  \"hasNext\": false\n}"
             }
           ]
         },
@@ -268,12 +266,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}"
@@ -311,12 +308,11 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}",
+                  "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts",
                     "{{employeeId}}"
@@ -354,12 +350,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{contractorEmployeeId}}",
+              "raw": "{{baseUrl}}/v1/accounts/{{contractorEmployeeId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{contractorEmployeeId}}"
@@ -408,17 +403,16 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts",
+              "raw": "{{baseUrl}}/v1/accounts",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts"
               ]
             },
-            "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. On 404, call this API with current employee details and initial approved role(s). On 200, use the appropriate update, add-role or account-status operation instead.\n\nCreates a new ENABLED Pharos account with its initial roles. The account and roles are saved together; if validation fails, nothing is saved.\n\n**Employee timestamp example (UTC):**\n\n| Field | Meaning in this example |\n| --- | --- |\n| `employeeUpdatedAt` | The employee’s details last changed in Workday/VNDLY at **8 AM UTC** (`2026-12-11T08:00:00Z`). |\n| `employeeLastSyncedAt` | iPass fetched that employee profile at **2 PM UTC** (`2026-12-11T14:00:00Z`). |\n\nFor example, the employee’s manager changed at 8 AM and the daily batch picked up that change at 2 PM. The employee already exists in Workday/VNDLY before their Pharos account is created. Pharos records its own processing time separately.\n\n- **Employment:** employmentStatus must be ACTIVE and terminationDate must be null.\n- **Source times:** iPass sends employeeLastSyncedAt for the snapshot refresh, employeeUpdatedAt when Workday/VNDLY provides the original change time, and assignedAt for each role when known. The hire date is an employment date, not the Pharos account-creation time.\n- **Supplier:** when sourceSystem is VNDLY and employeeClass is Contractor, supplier is required and cannot be null or blank.\n- **Initial roles:** iPass supplies the complete details of at least one approved role, with each entitlementValue listed once. For example, do not send entitlementValue `00gh35t89786thgf` twice; `KYC_ANALYST_QA` is its display name.\n- **Identity:** the Okta account must not already belong to another employee in Pharos. For example, an Okta account linked to another employee cannot be used for `WU100482`.\n- **Existing account:** if `WU100482` already has a Pharos account, Create rejects the request—even if the details are identical. Use **Update account** to change employee details, **Add role** for another role, or **Enable account** to restore a disabled account.\n\n**Data ownership:** iPass supplies both employee details and complete role definitions. Pharos creates or refreshes shared role metadata using entitlementValue and links each role to the employee. A new entitlementValue does not need to exist in Pharos beforehand. assignedAt belongs to the employee’s role assignment.\n\n- **Creating an account after deletion:** suppose PharosUser previously had KYC and GSI roles, and their account was deleted on day 15. If they return later, iPass sends a new creation request with their current details and approved roles. If it includes only KYC, Pharos assigns only KYC—it does not automatically restore the old GSI role.\n- **Okta membership:** iPass handles adding or removing the user from the Okta application-access group that controls the Pharos tile. The Pharos API saves the user and their approved business roles; it does not update Okta.\n\nEnable applies only to a temporarily disabled account that still exists. After termination and deletion, iPass must use Create account with current employee details and newly approved roles; old roles are not restored.",
+            "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. On 404, call this API with current employee details and initial approved role(s). On 200, use the appropriate update, add-role or account-status operation instead.\n\nCreates a new ENABLED Pharos account with its initial roles. The account and roles are saved together; if validation fails, nothing is saved.\n\n**Employee timestamp example (UTC):**\n\n| Field | Meaning in this example |\n| --- | --- |\n| `employeeUpdatedAt` | The employee’s details last changed in Workday/VNDLY at **8 AM UTC** (`2026-12-11T08:00:00Z`). |\n| `employeeLastSyncedAt` | iPass fetched that employee profile at **2 PM UTC** (`2026-12-11T14:00:00Z`). |\n\nFor example, the employee’s manager changed at 8 AM and the daily batch picked up that change at 2 PM. The employee already exists in Workday/VNDLY before their Pharos account is created. Pharos records its own processing time separately.\n\n- **Employment:** employmentStatus must be ACTIVE and terminationDate must be null.\n- **Source times:** iPass sends employeeLastSyncedAt for the snapshot refresh, employeeUpdatedAt when Workday/VNDLY provides the original change time, and assignedAt for each role when known. The hire date is an employment date, not the Pharos account-creation time.\n- **Supplier:** when sourceSystem is VNDLY and employeeClass is Contractor, supplier is required and cannot be null or blank.\n- **Initial roles:** iPass supplies the complete details of at least one approved role, with each entitlementValue listed once. For example, do not send entitlementValue `00gh35t89786thgf` twice; `KYC_ANALYST_QA` is its display name.\n- **Identity:** the Okta account must not already belong to another employee in Pharos. For example, an Okta account linked to another employee cannot be used for `WU100482`.\n- **Existing account:** if `WU100482` already has a Pharos account, Create rejects the request—even if the details are identical. Use **Update account** to change employee details, **Add role** for another role, or **Enable account** to restore a disabled account.\n\n**Data ownership:** iPass supplies both employee details and complete role definitions. Pharos creates or refreshes shared role metadata using entitlementValue and links each role to the employee. A new entitlementValue does not need to exist in Pharos beforehand. assignedAt belongs to the employee’s role assignment.\n\n- **Creating an account after deletion:** suppose PharosUser previously had KYC and GSI roles, and their account was deleted on day 15. If they return later, iPass sends a new creation request with their current details and approved roles. If it includes only KYC, Pharos assigns only KYC—it does not automatically restore the old GSI role.\n- **Okta membership:** iPass handles adding or removing the user from the Okta application-access group that controls the Pharos tile. The Pharos API saves the user and their approved business roles; it does not update Okta.\n\nEnable applies only to a temporarily disabled account that still exists. After termination and deletion, iPass must use Create account with current employee details and newly approved roles; old roles are not restored.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"oktaAccountId\": \"{{oktaAccountId}}\",\n  \"sourceSystem\": \"WORKDAY\",\n  \"firstName\": \"PharosUser\",\n  \"middleName\": null,\n  \"lastName\": \"Example\",\n  \"email\": \"pharos.user@example.com\",\n  \"employmentStatus\": \"ACTIVE\",\n  \"hireDate\": \"2026-12-01\",\n  \"terminationDate\": null,\n  \"employeeClass\": \"Employee\",\n  \"supplier\": null,\n  \"companyName\": \"Western Union\",\n  \"country\": \"USA\",\n  \"businessUnit\": \"North America\",\n  \"city\": \"Denver\",\n  \"employeeUpdatedAt\": \"2026-12-11T08:00:00Z\",\n  \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n  \"manager\": {\n    \"employeeId\": \"WU100210\",\n    \"firstName\": \"Maya\",\n    \"middleName\": \"R\",\n    \"lastName\": \"Patel\"\n  },\n  \"jobDetails\": {\n    \"department\": \"Financial Crime Compliance\",\n    \"jobCode\": \"2726T\",\n    \"jobTitle\": \"Senior Analyst AML Compliance\",\n    \"jobFamilyGroup\": \"Compliance\",\n    \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n  },\n  \"iPassRoles\": [\n    {\n      \"entitlementValue\": \"{{initialRoleEntitlementValue}}\",\n      \"entitlementType\": \"roles\",\n      \"displayName\": \"{{roleDisplayName}}\",\n      \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n      \"isPharosGroup\": true,\n      \"isAvailableForRequest\": true,\n      \"isPrivileged\": false,\n      \"assignedAt\": \"2026-12-11T14:00:00Z\"\n    }\n  ]\n}",
@@ -463,17 +457,16 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts",
+                  "raw": "{{baseUrl}}/v1/accounts",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts"
                   ]
                 },
-                "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. On 404, call this API with current employee details and initial approved role(s). On 200, use the appropriate update, add-role or account-status operation instead.\n\nCreates a new ENABLED Pharos account with its initial roles. The account and roles are saved together; if validation fails, nothing is saved.\n\n**Employee timestamp example (UTC):**\n\n| Field | Meaning in this example |\n| --- | --- |\n| `employeeUpdatedAt` | The employee’s details last changed in Workday/VNDLY at **8 AM UTC** (`2026-12-11T08:00:00Z`). |\n| `employeeLastSyncedAt` | iPass fetched that employee profile at **2 PM UTC** (`2026-12-11T14:00:00Z`). |\n\nFor example, the employee’s manager changed at 8 AM and the daily batch picked up that change at 2 PM. The employee already exists in Workday/VNDLY before their Pharos account is created. Pharos records its own processing time separately.\n\n- **Employment:** employmentStatus must be ACTIVE and terminationDate must be null.\n- **Source times:** iPass sends employeeLastSyncedAt for the snapshot refresh, employeeUpdatedAt when Workday/VNDLY provides the original change time, and assignedAt for each role when known. The hire date is an employment date, not the Pharos account-creation time.\n- **Supplier:** when sourceSystem is VNDLY and employeeClass is Contractor, supplier is required and cannot be null or blank.\n- **Initial roles:** iPass supplies the complete details of at least one approved role, with each entitlementValue listed once. For example, do not send entitlementValue `00gh35t89786thgf` twice; `KYC_ANALYST_QA` is its display name.\n- **Identity:** the Okta account must not already belong to another employee in Pharos. For example, an Okta account linked to another employee cannot be used for `WU100482`.\n- **Existing account:** if `WU100482` already has a Pharos account, Create rejects the request—even if the details are identical. Use **Update account** to change employee details, **Add role** for another role, or **Enable account** to restore a disabled account.\n\n**Data ownership:** iPass supplies both employee details and complete role definitions. Pharos creates or refreshes shared role metadata using entitlementValue and links each role to the employee. A new entitlementValue does not need to exist in Pharos beforehand. assignedAt belongs to the employee’s role assignment.\n\n- **Creating an account after deletion:** suppose PharosUser previously had KYC and GSI roles, and their account was deleted on day 15. If they return later, iPass sends a new creation request with their current details and approved roles. If it includes only KYC, Pharos assigns only KYC—it does not automatically restore the old GSI role.\n- **Okta membership:** iPass handles adding or removing the user from the Okta application-access group that controls the Pharos tile. The Pharos API saves the user and their approved business roles; it does not update Okta.\n\nEnable applies only to a temporarily disabled account that still exists. After termination and deletion, iPass must use Create account with current employee details and newly approved roles; old roles are not restored.",
+                "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. On 404, call this API with current employee details and initial approved role(s). On 200, use the appropriate update, add-role or account-status operation instead.\n\nCreates a new ENABLED Pharos account with its initial roles. The account and roles are saved together; if validation fails, nothing is saved.\n\n**Employee timestamp example (UTC):**\n\n| Field | Meaning in this example |\n| --- | --- |\n| `employeeUpdatedAt` | The employee’s details last changed in Workday/VNDLY at **8 AM UTC** (`2026-12-11T08:00:00Z`). |\n| `employeeLastSyncedAt` | iPass fetched that employee profile at **2 PM UTC** (`2026-12-11T14:00:00Z`). |\n\nFor example, the employee’s manager changed at 8 AM and the daily batch picked up that change at 2 PM. The employee already exists in Workday/VNDLY before their Pharos account is created. Pharos records its own processing time separately.\n\n- **Employment:** employmentStatus must be ACTIVE and terminationDate must be null.\n- **Source times:** iPass sends employeeLastSyncedAt for the snapshot refresh, employeeUpdatedAt when Workday/VNDLY provides the original change time, and assignedAt for each role when known. The hire date is an employment date, not the Pharos account-creation time.\n- **Supplier:** when sourceSystem is VNDLY and employeeClass is Contractor, supplier is required and cannot be null or blank.\n- **Initial roles:** iPass supplies the complete details of at least one approved role, with each entitlementValue listed once. For example, do not send entitlementValue `00gh35t89786thgf` twice; `KYC_ANALYST_QA` is its display name.\n- **Identity:** the Okta account must not already belong to another employee in Pharos. For example, an Okta account linked to another employee cannot be used for `WU100482`.\n- **Existing account:** if `WU100482` already has a Pharos account, Create rejects the request—even if the details are identical. Use **Update account** to change employee details, **Add role** for another role, or **Enable account** to restore a disabled account.\n\n**Data ownership:** iPass supplies both employee details and complete role definitions. Pharos creates or refreshes shared role metadata using entitlementValue and links each role to the employee. A new entitlementValue does not need to exist in Pharos beforehand. assignedAt belongs to the employee’s role assignment.\n\n- **Creating an account after deletion:** suppose PharosUser previously had KYC and GSI roles, and their account was deleted on day 15. If they return later, iPass sends a new creation request with their current details and approved roles. If it includes only KYC, Pharos assigns only KYC—it does not automatically restore the old GSI role.\n- **Okta membership:** iPass handles adding or removing the user from the Okta application-access group that controls the Pharos tile. The Pharos API saves the user and their approved business roles; it does not update Okta.\n\nEnable applies only to a temporarily disabled account that still exists. After termination and deletion, iPass must use Create account with current employee details and newly approved roles; old roles are not restored.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"oktaAccountId\": \"{{oktaAccountId}}\",\n  \"sourceSystem\": \"WORKDAY\",\n  \"firstName\": \"PharosUser\",\n  \"middleName\": null,\n  \"lastName\": \"Example\",\n  \"email\": \"pharos.user@example.com\",\n  \"employmentStatus\": \"ACTIVE\",\n  \"hireDate\": \"2026-12-01\",\n  \"terminationDate\": null,\n  \"employeeClass\": \"Employee\",\n  \"supplier\": null,\n  \"companyName\": \"Western Union\",\n  \"country\": \"USA\",\n  \"businessUnit\": \"North America\",\n  \"city\": \"Denver\",\n  \"employeeUpdatedAt\": \"2026-12-11T08:00:00Z\",\n  \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n  \"manager\": {\n    \"employeeId\": \"WU100210\",\n    \"firstName\": \"Maya\",\n    \"middleName\": \"R\",\n    \"lastName\": \"Patel\"\n  },\n  \"jobDetails\": {\n    \"department\": \"Financial Crime Compliance\",\n    \"jobCode\": \"2726T\",\n    \"jobTitle\": \"Senior Analyst AML Compliance\",\n    \"jobFamilyGroup\": \"Compliance\",\n    \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n  },\n  \"iPassRoles\": [\n    {\n      \"entitlementValue\": \"{{initialRoleEntitlementValue}}\",\n      \"entitlementType\": \"roles\",\n      \"displayName\": \"{{roleDisplayName}}\",\n      \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n      \"isPharosGroup\": true,\n      \"isAvailableForRequest\": true,\n      \"isPrivileged\": false,\n      \"assignedAt\": \"2026-12-11T14:00:00Z\"\n    }\n  ]\n}",
@@ -518,12 +511,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts",
+              "raw": "{{baseUrl}}/v1/accounts",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts"
               ]
@@ -580,19 +572,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/profile",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/profile",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}",
                 "profile"
               ]
             },
-            "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Update user details only after a 200 response confirms the account exists. On 404, do not update; use Create account with approved initial roles when provisioning a new account.\n\niPass sends the complete updated employee profile every time, including unchanged fields. For example, when PharosUser changes city, iPass still sends their name, employment details, manager, job details and all other profile fields.\n\n- **Complete profile:** every profile field in the request schema is required. Missing fields or a partial profile are rejected. Use null for unavailable nullable values; the supplied profile replaces the saved profile.\n- **Source times:** employeeUpdatedAt is the original Workday/VNDLY change time; send null when unavailable. employeeLastSyncedAt is when iPass refreshed the snapshot. They may differ; do not substitute one for the other.\n- **Manager and job details:** include complete manager and jobDetails objects. Include their nullable fields with null when unavailable.\n- **Identity and access:** employeeId identifies the account in the URL. employeeId, oktaAccountId, iPassRoles and accountStatus are not accepted in the body. Roles and ENABLED/DISABLED status remain unchanged.\n- **Validation:** a current employee profile must have employmentStatus=ACTIVE and terminationDate=null. A termination instruction uses Terminate account and writes an audit record; Update user details cannot restore a terminated user. When sourceSystem is VNDLY and employeeClass is Contractor, supplier cannot be null or blank.\n- **Existing account:** unknown or deleted accounts return 404. Disabled accounts can receive profile corrections but remain disabled. Repeating the same update does not create another account or change role assignments.\n\nReplace the employee profile in one transaction; invalid requests make no changes. A temporarily disabled user can receive profile updates. Termination deletes the user and writes an audit record. If the person returns after termination, iPass uses Create account, not Update user details or Enable. iPass manages Okta membership separately.",
+            "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Update user details only after a 200 response confirms the account exists. On 404, do not update; use Create account with approved initial roles when provisioning a new account.\n\niPass sends the complete updated employee profile every time, including unchanged fields. For example, when PharosUser changes city, iPass still sends their name, employment details, manager, job details and all other profile fields.\n\n- **Complete profile:** every profile field in the request schema is required. Missing fields or a partial profile are rejected. Use null for unavailable nullable values; the supplied profile replaces the saved profile.\n- **Source times:** employeeUpdatedAt is the original Workday/VNDLY change time; send null when unavailable. employeeLastSyncedAt is when iPass refreshed the snapshot. They may differ; do not substitute one for the other.\n- **Manager and job details:** include complete manager and jobDetails objects. Include their nullable fields with null when unavailable.\n- **Identity and access:** employeeId identifies the account in the URL. employeeId, oktaAccountId, iPassRoles and accountStatus are not accepted in the body. Roles and ENABLED/DISABLED status remain unchanged.\n- **Validation:** a current employee profile must have employmentStatus=ACTIVE and terminationDate=null. A termination instruction uses Terminate account and writes an audit record; Update user details cannot restore a terminated user. When sourceSystem is VNDLY and employeeClass is Contractor, supplier cannot be null or blank.\n- **Existing account:** unknown or deleted accounts return 404. Disabled accounts can receive profile corrections but remain disabled. Repeating the same update does not create another account or change role assignments.\n\nReplace the employee profile in one transaction; invalid requests make no changes. A temporarily disabled user can receive profile updates. Termination deletes the user and writes an audit record. If the person returns after termination, iPass uses Create account, not Update user details or Enable. iPass manages Okta membership separately.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"sourceSystem\": \"WORKDAY\",\n  \"firstName\": \"PharosUser\",\n  \"middleName\": null,\n  \"lastName\": \"Example\",\n  \"email\": \"pharos.user@example.com\",\n  \"employmentStatus\": \"ACTIVE\",\n  \"hireDate\": \"2026-12-01\",\n  \"terminationDate\": null,\n  \"employeeClass\": \"Employee\",\n  \"supplier\": null,\n  \"companyName\": \"Western Union\",\n  \"country\": \"USA\",\n  \"businessUnit\": \"North America\",\n  \"city\": \"New York\",\n  \"employeeUpdatedAt\": \"2026-12-15T08:00:00Z\",\n  \"employeeLastSyncedAt\": \"2026-12-15T14:00:00Z\",\n  \"manager\": {\n    \"employeeId\": \"WU100210\",\n    \"firstName\": \"Maya\",\n    \"middleName\": \"R\",\n    \"lastName\": \"Patel\"\n  },\n  \"jobDetails\": {\n    \"department\": \"Financial Crime Compliance\",\n    \"jobCode\": \"2726T\",\n    \"jobTitle\": \"Senior Analyst AML Compliance\",\n    \"jobFamilyGroup\": \"Compliance\",\n    \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n  }\n}",
@@ -637,19 +628,18 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/profile",
+                  "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/profile",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts",
                     "{{employeeId}}",
                     "profile"
                   ]
                 },
-                "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Update user details only after a 200 response confirms the account exists. On 404, do not update; use Create account with approved initial roles when provisioning a new account.\n\niPass sends the complete updated employee profile every time, including unchanged fields. For example, when PharosUser changes city, iPass still sends their name, employment details, manager, job details and all other profile fields.\n\n- **Complete profile:** every profile field in the request schema is required. Missing fields or a partial profile are rejected. Use null for unavailable nullable values; the supplied profile replaces the saved profile.\n- **Source times:** employeeUpdatedAt is the original Workday/VNDLY change time; send null when unavailable. employeeLastSyncedAt is when iPass refreshed the snapshot. They may differ; do not substitute one for the other.\n- **Manager and job details:** include complete manager and jobDetails objects. Include their nullable fields with null when unavailable.\n- **Identity and access:** employeeId identifies the account in the URL. employeeId, oktaAccountId, iPassRoles and accountStatus are not accepted in the body. Roles and ENABLED/DISABLED status remain unchanged.\n- **Validation:** a current employee profile must have employmentStatus=ACTIVE and terminationDate=null. A termination instruction uses Terminate account and writes an audit record; Update user details cannot restore a terminated user. When sourceSystem is VNDLY and employeeClass is Contractor, supplier cannot be null or blank.\n- **Existing account:** unknown or deleted accounts return 404. Disabled accounts can receive profile corrections but remain disabled. Repeating the same update does not create another account or change role assignments.\n\nReplace the employee profile in one transaction; invalid requests make no changes. A temporarily disabled user can receive profile updates. Termination deletes the user and writes an audit record. If the person returns after termination, iPass uses Create account, not Update user details or Enable. iPass manages Okta membership separately.",
+                "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Update user details only after a 200 response confirms the account exists. On 404, do not update; use Create account with approved initial roles when provisioning a new account.\n\niPass sends the complete updated employee profile every time, including unchanged fields. For example, when PharosUser changes city, iPass still sends their name, employment details, manager, job details and all other profile fields.\n\n- **Complete profile:** every profile field in the request schema is required. Missing fields or a partial profile are rejected. Use null for unavailable nullable values; the supplied profile replaces the saved profile.\n- **Source times:** employeeUpdatedAt is the original Workday/VNDLY change time; send null when unavailable. employeeLastSyncedAt is when iPass refreshed the snapshot. They may differ; do not substitute one for the other.\n- **Manager and job details:** include complete manager and jobDetails objects. Include their nullable fields with null when unavailable.\n- **Identity and access:** employeeId identifies the account in the URL. employeeId, oktaAccountId, iPassRoles and accountStatus are not accepted in the body. Roles and ENABLED/DISABLED status remain unchanged.\n- **Validation:** a current employee profile must have employmentStatus=ACTIVE and terminationDate=null. A termination instruction uses Terminate account and writes an audit record; Update user details cannot restore a terminated user. When sourceSystem is VNDLY and employeeClass is Contractor, supplier cannot be null or blank.\n- **Existing account:** unknown or deleted accounts return 404. Disabled accounts can receive profile corrections but remain disabled. Repeating the same update does not create another account or change role assignments.\n\nReplace the employee profile in one transaction; invalid requests make no changes. A temporarily disabled user can receive profile updates. Termination deletes the user and writes an audit record. If the person returns after termination, iPass uses Create account, not Update user details or Enable. iPass manages Okta membership separately.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"sourceSystem\": \"WORKDAY\",\n  \"firstName\": \"PharosUser\",\n  \"middleName\": null,\n  \"lastName\": \"Example\",\n  \"email\": \"pharos.user@example.com\",\n  \"employmentStatus\": \"ACTIVE\",\n  \"hireDate\": \"2026-12-01\",\n  \"terminationDate\": null,\n  \"employeeClass\": \"Employee\",\n  \"supplier\": null,\n  \"companyName\": \"Western Union\",\n  \"country\": \"USA\",\n  \"businessUnit\": \"North America\",\n  \"city\": \"New York\",\n  \"employeeUpdatedAt\": \"2026-12-15T08:00:00Z\",\n  \"employeeLastSyncedAt\": \"2026-12-15T14:00:00Z\",\n  \"manager\": {\n    \"employeeId\": \"WU100210\",\n    \"firstName\": \"Maya\",\n    \"middleName\": \"R\",\n    \"lastName\": \"Patel\"\n  },\n  \"jobDetails\": {\n    \"department\": \"Financial Crime Compliance\",\n    \"jobCode\": \"2726T\",\n    \"jobTitle\": \"Senior Analyst AML Compliance\",\n    \"jobFamilyGroup\": \"Compliance\",\n    \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n  }\n}",
@@ -694,12 +684,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{contractorEmployeeId}}/profile",
+              "raw": "{{baseUrl}}/v1/accounts/{{contractorEmployeeId}}/profile",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{contractorEmployeeId}}",
@@ -754,12 +743,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/roles?page={{page}}&size={{pageSize}}",
+              "raw": "{{baseUrl}}/v1/roles?page={{page}}&size={{pageSize}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "roles"
               ],
@@ -808,12 +796,11 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/roles?page={{page}}&size={{pageSize}}",
+                  "raw": "{{baseUrl}}/v1/roles?page={{page}}&size={{pageSize}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "roles"
                   ],
@@ -866,19 +853,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/roles",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/roles",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}",
                 "roles"
               ]
             },
-            "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Add role only when Get user account returns 200, confirming that the account exists in Pharos. On 404, use Create account with the initial approved role(s) instead. Other error responses do not confirm that the account exists.\n\nAfter approval and the account check, iPass sends one complete role object. For example, PharosUser already has KYC; adding BKYC gives them KYC and BKYC.\n\n- **Account:** identify the user with employeeId in the URL. Pharos also checks that the account still exists when adding the role. An unknown or deleted account returns 404; this API does not create accounts.\n- **Role details:** iPass supplies the full role definition and the original effective assignedAt from iPass when known; it must not be replaced with a batch timestamp. Pharos saves or refreshes the shared definition using entitlementValue. The role does not need to exist in Pharos beforehand.\n- **Existing access:** add only the supplied role and keep every other assignment. Employee details and account status stay unchanged.\n- **Repeated request:** if this role is already assigned, return success without adding a duplicate or changing its original assignedAt. Supplied role metadata is still refreshed.\n- **Disabled account:** the role can be recorded, but the account stays DISABLED and cannot use its roles until it is enabled.\n\nThe role definition and assignment are saved together; invalid requests make no changes. iPass manages Okta membership separately; this API does not update Okta.",
+            "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Add role only when Get user account returns 200, confirming that the account exists in Pharos. On 404, use Create account with the initial approved role(s) instead. Other error responses do not confirm that the account exists.\n\nAfter approval and the account check, iPass sends one complete role object. For example, PharosUser already has KYC; adding BKYC gives them KYC and BKYC.\n\n- **Account:** identify the user with employeeId in the URL. Pharos also checks that the account still exists when adding the role. An unknown or deleted account returns 404; this API does not create accounts.\n- **Role details:** iPass supplies the full role definition and the original effective assignedAt from iPass when known; it must not be replaced with a batch timestamp. Pharos saves or refreshes the shared definition using entitlementValue. The role does not need to exist in Pharos beforehand.\n- **Existing access:** add only the supplied role and keep every other assignment. Employee details and account status stay unchanged.\n- **Repeated request:** if this role is already assigned, return success without adding a duplicate or changing its original assignedAt. Supplied role metadata is still refreshed.\n- **Disabled account:** the role can be recorded, but the account stays DISABLED and cannot use its roles until it is enabled.\n\nThe role definition and assignment are saved together; invalid requests make no changes. iPass manages Okta membership separately; this API does not update Okta.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"entitlementValue\": \"{{additionalRoleEntitlementValue}}\",\n  \"entitlementType\": \"roles\",\n  \"displayName\": \"BKYC_ANALYST_QA\",\n  \"roleDescription\": \"BKYC Analyst access in Pharos QA\",\n  \"isPharosGroup\": true,\n  \"isAvailableForRequest\": true,\n  \"isPrivileged\": false,\n  \"assignedAt\": \"2026-12-12T15:00:00Z\"\n}",
@@ -923,19 +909,18 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/roles",
+                  "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/roles",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts",
                     "{{employeeId}}",
                     "roles"
                   ]
                 },
-                "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Add role only when Get user account returns 200, confirming that the account exists in Pharos. On 404, use Create account with the initial approved role(s) instead. Other error responses do not confirm that the account exists.\n\nAfter approval and the account check, iPass sends one complete role object. For example, PharosUser already has KYC; adding BKYC gives them KYC and BKYC.\n\n- **Account:** identify the user with employeeId in the URL. Pharos also checks that the account still exists when adding the role. An unknown or deleted account returns 404; this API does not create accounts.\n- **Role details:** iPass supplies the full role definition and the original effective assignedAt from iPass when known; it must not be replaced with a batch timestamp. Pharos saves or refreshes the shared definition using entitlementValue. The role does not need to exist in Pharos beforehand.\n- **Existing access:** add only the supplied role and keep every other assignment. Employee details and account status stay unchanged.\n- **Repeated request:** if this role is already assigned, return success without adding a duplicate or changing its original assignedAt. Supplied role metadata is still refreshed.\n- **Disabled account:** the role can be recorded, but the account stays DISABLED and cannot use its roles until it is enabled.\n\nThe role definition and assignment are saved together; invalid requests make no changes. iPass manages Okta membership separately; this API does not update Okta.",
+                "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Add role only when Get user account returns 200, confirming that the account exists in Pharos. On 404, use Create account with the initial approved role(s) instead. Other error responses do not confirm that the account exists.\n\nAfter approval and the account check, iPass sends one complete role object. For example, PharosUser already has KYC; adding BKYC gives them KYC and BKYC.\n\n- **Account:** identify the user with employeeId in the URL. Pharos also checks that the account still exists when adding the role. An unknown or deleted account returns 404; this API does not create accounts.\n- **Role details:** iPass supplies the full role definition and the original effective assignedAt from iPass when known; it must not be replaced with a batch timestamp. Pharos saves or refreshes the shared definition using entitlementValue. The role does not need to exist in Pharos beforehand.\n- **Existing access:** add only the supplied role and keep every other assignment. Employee details and account status stay unchanged.\n- **Repeated request:** if this role is already assigned, return success without adding a duplicate or changing its original assignedAt. Supplied role metadata is still refreshed.\n- **Disabled account:** the role can be recorded, but the account stays DISABLED and cannot use its roles until it is enabled.\n\nThe role definition and assignment are saved together; invalid requests make no changes. iPass manages Okta membership separately; this API does not update Okta.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"entitlementValue\": \"{{additionalRoleEntitlementValue}}\",\n  \"entitlementType\": \"roles\",\n  \"displayName\": \"BKYC_ANALYST_QA\",\n  \"roleDescription\": \"BKYC Analyst access in Pharos QA\",\n  \"isPharosGroup\": true,\n  \"isAvailableForRequest\": true,\n  \"isPrivileged\": false,\n  \"assignedAt\": \"2026-12-12T15:00:00Z\"\n}",
@@ -976,12 +961,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts?roleDisplayName={{roleDisplayName}}&page={{page}}&size={{pageSize}}",
+              "raw": "{{baseUrl}}/v1/accounts?roleDisplayName={{roleDisplayName}}&page={{page}}&size={{pageSize}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts"
               ],
@@ -1046,12 +1030,11 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts?roleDisplayName={{roleDisplayName}}&page={{page}}&size={{pageSize}}",
+                  "raw": "{{baseUrl}}/v1/accounts?roleDisplayName={{roleDisplayName}}&page={{page}}&size={{pageSize}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts"
                   ],
@@ -1109,12 +1092,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/roles/{{additionalRoleEntitlementValue}}",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/roles/{{additionalRoleEntitlementValue}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}",
@@ -1122,7 +1104,7 @@
                 "{{additionalRoleEntitlementValue}}"
               ]
             },
-            "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Remove role only after a 200 response confirms the account exists. On 404, do not create an account to remove a role; no current account is available to update.\n\nFor example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/api/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.\n\n- **Request:** send employeeId and the alphanumeric entitlementValue in the URL, not the display name. Send removedAt in the JSON body. Supply the original iPass removal time when known, or null when unavailable.\n- **Scope:** remove only this employee’s specified role assignment. Keep every other role, the employee profile and account status unchanged. The shared role definition remains available for other users.\n- **Repeated request:** for an existing account, return success if the specified role is already absent. An unknown or deleted account returns 404.\n- **Last role:** removing the final role leaves iPassRoles empty in account reads. The account remains present with its current status, but has no approved business-role access. Disabled accounts remain disabled.\n- **Audit:** keep the source removedAt and Pharos-generated processedAt separately in audit. Missing source time stays unknown; it does not prevent access removal. Removed assignments are excluded from the current roles returned by account reads.\n\n**Okta membership:** iPass manages the corresponding application-access group. If another qualifying Pharos role remains, the tile stays. If the final qualifying role is removed, iPass removes the membership and the tile goes away. This Pharos API does not update Okta. Set removedAt to null if the original source time is unavailable.",
+            "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Remove role only after a 200 response confirms the account exists. On 404, do not create an account to remove a role; no current account is available to update.\n\nFor example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.\n\n- **Request:** send employeeId and the alphanumeric entitlementValue in the URL, not the display name. Send removedAt in the JSON body. Supply the original iPass removal time when known, or null when unavailable.\n- **Scope:** remove only this employee’s specified role assignment. Keep every other role, the employee profile and account status unchanged. The shared role definition remains available for other users.\n- **Repeated request:** for an existing account, return success if the specified role is already absent. An unknown or deleted account returns 404.\n- **Last role:** removing the final role leaves iPassRoles empty in account reads. The account remains present with its current status, but has no approved business-role access. Disabled accounts remain disabled.\n- **Audit:** keep the source removedAt and Pharos-generated processedAt separately in audit. Missing source time stays unknown; it does not prevent access removal. Removed assignments are excluded from the current roles returned by account reads.\n\n**Okta membership:** iPass manages the corresponding application-access group. If another qualifying Pharos role remains, the tile stays. If the final qualifying role is removed, iPass removes the membership and the tile goes away. This Pharos API does not update Okta. Set removedAt to null if the original source time is unavailable.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"removedAt\": \"2026-12-15T18:00:00Z\"\n}",
@@ -1167,12 +1149,11 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/roles/{{additionalRoleEntitlementValue}}",
+                  "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/roles/{{additionalRoleEntitlementValue}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts",
                     "{{employeeId}}",
@@ -1180,7 +1161,7 @@
                     "{{additionalRoleEntitlementValue}}"
                   ]
                 },
-                "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call Remove role only after a 200 response confirms the account exists. On 404, do not create an account to remove a role; no current account is available to update.\n\nFor example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/api/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.\n\n- **Request:** send employeeId and the alphanumeric entitlementValue in the URL, not the display name. Send removedAt in the JSON body. Supply the original iPass removal time when known, or null when unavailable.\n- **Scope:** remove only this employee’s specified role assignment. Keep every other role, the employee profile and account status unchanged. The shared role definition remains available for other users.\n- **Repeated request:** for an existing account, return success if the specified role is already absent. An unknown or deleted account returns 404.\n- **Last role:** removing the final role leaves iPassRoles empty in account reads. The account remains present with its current status, but has no approved business-role access. Disabled accounts remain disabled.\n- **Audit:** keep the source removedAt and Pharos-generated processedAt separately in audit. Missing source time stays unknown; it does not prevent access removal. Removed assignments are excluded from the current roles returned by account reads.\n\n**Okta membership:** iPass manages the corresponding application-access group. If another qualifying Pharos role remains, the tile stays. If the final qualifying role is removed, iPass removes the membership and the tile goes away. This Pharos API does not update Okta. Set removedAt to null if the original source time is unavailable.",
+                "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call Remove role only after a 200 response confirms the account exists. On 404, do not create an account to remove a role; no current account is available to update.\n\nFor example, PharosUser has KYC and BKYC. Removing BKYC leaves KYC assigned. Example URL: `/v1/accounts/WU100482/roles/00gbk47m98621pqrs`.\n\n- **Request:** send employeeId and the alphanumeric entitlementValue in the URL, not the display name. Send removedAt in the JSON body. Supply the original iPass removal time when known, or null when unavailable.\n- **Scope:** remove only this employee’s specified role assignment. Keep every other role, the employee profile and account status unchanged. The shared role definition remains available for other users.\n- **Repeated request:** for an existing account, return success if the specified role is already absent. An unknown or deleted account returns 404.\n- **Last role:** removing the final role leaves iPassRoles empty in account reads. The account remains present with its current status, but has no approved business-role access. Disabled accounts remain disabled.\n- **Audit:** keep the source removedAt and Pharos-generated processedAt separately in audit. Missing source time stays unknown; it does not prevent access removal. Removed assignments are excluded from the current roles returned by account reads.\n\n**Okta membership:** iPass manages the corresponding application-access group. If another qualifying Pharos role remains, the tile stays. If the final qualifying role is removed, iPass removes the membership and the tile goes away. This Pharos API does not update Okta. Set removedAt to null if the original source time is unavailable.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"removedAt\": \"2026-12-15T18:00:00Z\"\n}",
@@ -1231,19 +1212,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/status",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/status",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}",
                 "status"
               ]
             },
-            "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call this API only after a 200 response confirms the account exists. Unknown or deleted accounts return 404.\n\n**Request:** employeeId is in the URI. Send accountStatus and statusEffectiveAt in the JSON body. Use null for statusEffectiveAt when the original source time is unavailable. For example: `PUT /api/v1/accounts/WU100482/status`.\n\n- **Disable:** set accountStatus to DISABLED and block Pharos access. Employee details, role assignments and their assignedAt dates stay unchanged.\n- **Enable:** set accountStatus to ENABLED only for a temporarily disabled account that still exists, with ACTIVE employment and a null termination date. If the contractor is renewed during temporary disablement, iPass can enable that account. Update the complete employee profile only when its details have changed. A terminated/deleted user cannot be restored by Update user details or Enable.\n- **Roles:** enabling allows access through current retained roles. Removed roles are not restored, and a user with no assigned roles still has no business-role access.\n- **Timestamp and audit:** keep iPass’s statusEffectiveAt and Pharos’s processedAt separately in audit. The response statusChangedAt records when Pharos actually changed access, not the earlier source event. Missing source time stays unknown; it does not delay disabling access.\n- **Repeat or rejection:** repeating the same valid status returns success with the existing statusChangedAt. A rejected request makes no changes.\n- **Termination:** when iPass sends the final termination/delete instruction, Pharos deletes the current user and their assignments and writes an audit entry in the same transaction. iPass owns any grace-period timing; Pharos processes termination when received. If the person returns later, iPass must use Create account with current employee details and newly approved roles.\n\nRole assignedAt and employeeLastSyncedAt remain timestamps supplied by iPass and are not overwritten by enable/disable. iPass manages Okta membership and sign-in separately; this API does not update Okta.",
+            "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call this API only after a 200 response confirms the account exists. Unknown or deleted accounts return 404.\n\n**Request:** employeeId is in the URI. Send accountStatus and statusEffectiveAt in the JSON body. Use null for statusEffectiveAt when the original source time is unavailable. For example: `PUT /v1/accounts/WU100482/status`.\n\n- **Disable:** set accountStatus to DISABLED and block Pharos access. Employee details, role assignments and their assignedAt dates stay unchanged.\n- **Enable:** set accountStatus to ENABLED only for a temporarily disabled account that still exists, with ACTIVE employment and a null termination date. If the contractor is renewed during temporary disablement, iPass can enable that account. Update the complete employee profile only when its details have changed. A terminated/deleted user cannot be restored by Update user details or Enable.\n- **Roles:** enabling allows access through current retained roles. Removed roles are not restored, and a user with no assigned roles still has no business-role access.\n- **Timestamp and audit:** keep iPass’s statusEffectiveAt and Pharos’s processedAt separately in audit. The response statusChangedAt records when Pharos actually changed access, not the earlier source event. Missing source time stays unknown; it does not delay disabling access.\n- **Repeat or rejection:** repeating the same valid status returns success with the existing statusChangedAt. A rejected request makes no changes.\n- **Termination:** when iPass sends the final termination/delete instruction, Pharos deletes the current user and their assignments and writes an audit entry in the same transaction. iPass owns any grace-period timing; Pharos processes termination when received. If the person returns later, iPass must use Create account with current employee details and newly approved roles.\n\nRole assignedAt and employeeLastSyncedAt remain timestamps supplied by iPass and are not overwritten by enable/disable. iPass manages Okta membership and sign-in separately; this API does not update Okta.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"accountStatus\": \"DISABLED\",\n  \"statusEffectiveAt\": \"2026-12-15T18:00:00Z\"\n}",
@@ -1288,19 +1268,18 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/status",
+                  "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/status",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts",
                     "{{employeeId}}",
                     "status"
                   ]
                 },
-                "description": "**Check first:** iPass calls GET /api/v1/accounts/{employeeId}. Call this API only after a 200 response confirms the account exists. Unknown or deleted accounts return 404.\n\n**Request:** employeeId is in the URI. Send accountStatus and statusEffectiveAt in the JSON body. Use null for statusEffectiveAt when the original source time is unavailable. For example: `PUT /api/v1/accounts/WU100482/status`.\n\n- **Disable:** set accountStatus to DISABLED and block Pharos access. Employee details, role assignments and their assignedAt dates stay unchanged.\n- **Enable:** set accountStatus to ENABLED only for a temporarily disabled account that still exists, with ACTIVE employment and a null termination date. If the contractor is renewed during temporary disablement, iPass can enable that account. Update the complete employee profile only when its details have changed. A terminated/deleted user cannot be restored by Update user details or Enable.\n- **Roles:** enabling allows access through current retained roles. Removed roles are not restored, and a user with no assigned roles still has no business-role access.\n- **Timestamp and audit:** keep iPass’s statusEffectiveAt and Pharos’s processedAt separately in audit. The response statusChangedAt records when Pharos actually changed access, not the earlier source event. Missing source time stays unknown; it does not delay disabling access.\n- **Repeat or rejection:** repeating the same valid status returns success with the existing statusChangedAt. A rejected request makes no changes.\n- **Termination:** when iPass sends the final termination/delete instruction, Pharos deletes the current user and their assignments and writes an audit entry in the same transaction. iPass owns any grace-period timing; Pharos processes termination when received. If the person returns later, iPass must use Create account with current employee details and newly approved roles.\n\nRole assignedAt and employeeLastSyncedAt remain timestamps supplied by iPass and are not overwritten by enable/disable. iPass manages Okta membership and sign-in separately; this API does not update Okta.",
+                "description": "**Check first:** iPass calls GET /v1/accounts/{employeeId}. Call this API only after a 200 response confirms the account exists. Unknown or deleted accounts return 404.\n\n**Request:** employeeId is in the URI. Send accountStatus and statusEffectiveAt in the JSON body. Use null for statusEffectiveAt when the original source time is unavailable. For example: `PUT /v1/accounts/WU100482/status`.\n\n- **Disable:** set accountStatus to DISABLED and block Pharos access. Employee details, role assignments and their assignedAt dates stay unchanged.\n- **Enable:** set accountStatus to ENABLED only for a temporarily disabled account that still exists, with ACTIVE employment and a null termination date. If the contractor is renewed during temporary disablement, iPass can enable that account. Update the complete employee profile only when its details have changed. A terminated/deleted user cannot be restored by Update user details or Enable.\n- **Roles:** enabling allows access through current retained roles. Removed roles are not restored, and a user with no assigned roles still has no business-role access.\n- **Timestamp and audit:** keep iPass’s statusEffectiveAt and Pharos’s processedAt separately in audit. The response statusChangedAt records when Pharos actually changed access, not the earlier source event. Missing source time stays unknown; it does not delay disabling access.\n- **Repeat or rejection:** repeating the same valid status returns success with the existing statusChangedAt. A rejected request makes no changes.\n- **Termination:** when iPass sends the final termination/delete instruction, Pharos deletes the current user and their assignments and writes an audit entry in the same transaction. iPass owns any grace-period timing; Pharos processes termination when received. If the person returns later, iPass must use Create account with current employee details and newly approved roles.\n\nRole assignedAt and employeeLastSyncedAt remain timestamps supplied by iPass and are not overwritten by enable/disable. iPass manages Okta membership and sign-in separately; this API does not update Okta.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"accountStatus\": \"DISABLED\",\n  \"statusEffectiveAt\": \"2026-12-15T18:00:00Z\"\n}",
@@ -1345,12 +1324,11 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/status",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/status",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}",
@@ -1409,19 +1387,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/terminate",
+              "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/terminate",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "accounts",
                 "{{employeeId}}",
                 "terminate"
               ]
             },
-            "description": "iPass calls this API when it sends the final termination instruction. Pharos deletes the user’s current account and role assignments and preserves the required details in its audit table.\n\n**Request:** employeeId is in the URI. Send the original Workday/VNDLY terminatedAt in the JSON body, or null when the source timestamp is unavailable. For example: `DELETE /api/v1/accounts/WU100482/terminate`.\n\n- **Check first:** iPass calls Get user account. On 200, call this API for final termination. On 404, there is no current account to terminate; do not create one.\n- **Delete and audit:** record the employee identity, saved profile, role assignments, source terminatedAt and Pharos-generated processedAt in the audit table, then delete the current account and its assignments. Save the audit entry and deletion in one transaction; if either fails, neither change is committed.\n- **Scope:** terminate only the specified employee’s account and role assignments. The account may be ENABLED or DISABLED.\n- **After termination:** Get user account returns 404 and List user accounts excludes the user. Update user details, Add role and Enable cannot restore the deleted account.\n- **Return later (rehired):** iPass must call Create account with current ACTIVE employee details and newly approved full role details. Old role assignments are not restored automatically.\n- **Timestamp and retry:** terminatedAt is the source effective time supplied by iPass; processedAt is when Pharos committed termination. For a source termination at 1 PM and a daily batch reaching Pharos at 11 PM, preserve both times. Missing source time is returned as null, never replaced by processing time. Repeating deletion for a known terminated account returns success with the originally recorded timestamps and creates no duplicate termination audit entry. An employeeId with no current account or previous termination record returns 404.\n\niPass owns the timing of its final termination instruction, including any grace period. Pharos processes deletion when the instruction is received. iPass manages Okta membership separately. Set terminatedAt to null if the original source time is unavailable.",
+            "description": "iPass calls this API when it sends the final termination instruction. Pharos deletes the user’s current account and role assignments and preserves the required details in its audit table.\n\n**Request:** employeeId is in the URI. Send the original Workday/VNDLY terminatedAt in the JSON body, or null when the source timestamp is unavailable. For example: `DELETE /v1/accounts/WU100482/terminate`.\n\n- **Check first:** iPass calls Get user account. On 200, call this API for final termination. On 404, there is no current account to terminate; do not create one.\n- **Delete and audit:** record the employee identity, saved profile, role assignments, source terminatedAt and Pharos-generated processedAt in the audit table, then delete the current account and its assignments. Save the audit entry and deletion in one transaction; if either fails, neither change is committed.\n- **Scope:** terminate only the specified employee’s account and role assignments. The account may be ENABLED or DISABLED.\n- **After termination:** Get user account returns 404 and List user accounts excludes the user. Update user details, Add role and Enable cannot restore the deleted account.\n- **Return later (rehired):** iPass must call Create account with current ACTIVE employee details and newly approved full role details. Old role assignments are not restored automatically.\n- **Timestamp and retry:** terminatedAt is the source effective time supplied by iPass; processedAt is when Pharos committed termination. For a source termination at 1 PM and a daily batch reaching Pharos at 11 PM, preserve both times. Missing source time is returned as null, never replaced by processing time. Repeating deletion for a known terminated account returns success with the originally recorded timestamps and creates no duplicate termination audit entry. An employeeId with no current account or previous termination record returns 404.\n\niPass owns the timing of its final termination instruction, including any grace period. Pharos processes deletion when the instruction is received. iPass manages Okta membership separately. Set terminatedAt to null if the original source time is unavailable.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"terminatedAt\": \"2026-12-30T18:00:00Z\"\n}",
@@ -1466,19 +1443,18 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/accounts/{{employeeId}}/terminate",
+                  "raw": "{{baseUrl}}/v1/accounts/{{employeeId}}/terminate",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "accounts",
                     "{{employeeId}}",
                     "terminate"
                   ]
                 },
-                "description": "iPass calls this API when it sends the final termination instruction. Pharos deletes the user’s current account and role assignments and preserves the required details in its audit table.\n\n**Request:** employeeId is in the URI. Send the original Workday/VNDLY terminatedAt in the JSON body, or null when the source timestamp is unavailable. For example: `DELETE /api/v1/accounts/WU100482/terminate`.\n\n- **Check first:** iPass calls Get user account. On 200, call this API for final termination. On 404, there is no current account to terminate; do not create one.\n- **Delete and audit:** record the employee identity, saved profile, role assignments, source terminatedAt and Pharos-generated processedAt in the audit table, then delete the current account and its assignments. Save the audit entry and deletion in one transaction; if either fails, neither change is committed.\n- **Scope:** terminate only the specified employee’s account and role assignments. The account may be ENABLED or DISABLED.\n- **After termination:** Get user account returns 404 and List user accounts excludes the user. Update user details, Add role and Enable cannot restore the deleted account.\n- **Return later (rehired):** iPass must call Create account with current ACTIVE employee details and newly approved full role details. Old role assignments are not restored automatically.\n- **Timestamp and retry:** terminatedAt is the source effective time supplied by iPass; processedAt is when Pharos committed termination. For a source termination at 1 PM and a daily batch reaching Pharos at 11 PM, preserve both times. Missing source time is returned as null, never replaced by processing time. Repeating deletion for a known terminated account returns success with the originally recorded timestamps and creates no duplicate termination audit entry. An employeeId with no current account or previous termination record returns 404.\n\niPass owns the timing of its final termination instruction, including any grace period. Pharos processes deletion when the instruction is received. iPass manages Okta membership separately. Set terminatedAt to null if the original source time is unavailable.",
+                "description": "iPass calls this API when it sends the final termination instruction. Pharos deletes the user’s current account and role assignments and preserves the required details in its audit table.\n\n**Request:** employeeId is in the URI. Send the original Workday/VNDLY terminatedAt in the JSON body, or null when the source timestamp is unavailable. For example: `DELETE /v1/accounts/WU100482/terminate`.\n\n- **Check first:** iPass calls Get user account. On 200, call this API for final termination. On 404, there is no current account to terminate; do not create one.\n- **Delete and audit:** record the employee identity, saved profile, role assignments, source terminatedAt and Pharos-generated processedAt in the audit table, then delete the current account and its assignments. Save the audit entry and deletion in one transaction; if either fails, neither change is committed.\n- **Scope:** terminate only the specified employee’s account and role assignments. The account may be ENABLED or DISABLED.\n- **After termination:** Get user account returns 404 and List user accounts excludes the user. Update user details, Add role and Enable cannot restore the deleted account.\n- **Return later (rehired):** iPass must call Create account with current ACTIVE employee details and newly approved full role details. Old role assignments are not restored automatically.\n- **Timestamp and retry:** terminatedAt is the source effective time supplied by iPass; processedAt is when Pharos committed termination. For a source termination at 1 PM and a daily batch reaching Pharos at 11 PM, preserve both times. Missing source time is returned as null, never replaced by processing time. Repeating deletion for a known terminated account returns success with the originally recorded timestamps and creates no duplicate termination audit entry. An employeeId with no current account or previous termination record returns 404.\n\niPass owns the timing of its final termination instruction, including any grace period. Pharos processes deletion when the instruction is received. iPass manages Okta membership separately. Set terminatedAt to null if the original source time is unavailable.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"terminatedAt\": \"2026-12-30T18:00:00Z\"\n}",
@@ -1525,12 +1501,11 @@
               }
             ],
             "url": {
-              "raw": "{{auditBaseUrl}}/api/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
+              "raw": "{{auditBaseUrl}}/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
               "host": [
                 "{{auditBaseUrl}}"
               ],
               "path": [
-                "api",
                 "v1",
                 "audit-events"
               ],
@@ -1584,12 +1559,11 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{auditBaseUrl}}/api/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
+                  "raw": "{{auditBaseUrl}}/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
                   "host": [
                     "{{auditBaseUrl}}"
                   ],
                   "path": [
-                    "api",
                     "v1",
                     "audit-events"
                   ],

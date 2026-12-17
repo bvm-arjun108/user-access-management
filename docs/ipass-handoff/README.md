@@ -9,7 +9,7 @@ iPass sends approved access changes and current employee details to Pharos. Phar
 Pharos will provide the HTTPS base URL for each shared deployment. Use it without a trailing slash, followed by the API path:
 
 ```none
-<PHAROS_BASE_URL>/api/v1/accounts
+<PHAROS_BASE_URL>/v1/accounts
 ```
 
 In Postman, set the collection variable `baseUrl`. The distributed collection initially points to the developer-local server; replace that value before connecting from iPass.
@@ -51,7 +51,7 @@ Reuse account aggregation with `size=1`; no separate test-connection API is requ
 
 ```bash
 curl --request GET \
-  --url '<PHAROS_BASE_URL>/api/v1/accounts?page=0&size=1' \
+  --url '<PHAROS_BASE_URL>/v1/accounts?page=0&size=1' \
   --header 'Accept: application/json' \
   --header 'x-api-key: <API_KEY_FOR_TARGET_ENVIRONMENT>' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
@@ -74,23 +74,23 @@ Use the agreed shared HTTPS base URL for integration. It is **not yet supplied**
 
 | Method | Path | Use |
 | --- | --- | --- |
-| GET | `/api/v1/accounts` | Daily account aggregation; optionally filter by role display name. |
-| GET | `/api/v1/accounts/{employeeId}` | Check existence and read one complete account. |
-| GET | `/api/v1/roles` | Aggregate role definitions already known to Pharos. |
-| POST | `/api/v1/accounts` | Create an ENABLED account with initial approved roles. |
-| PUT | `/api/v1/accounts/{employeeId}/profile` | Replace the complete mutable employee profile. |
-| POST | `/api/v1/accounts/{employeeId}/roles` | Add one complete approved role. |
-| DELETE | `/api/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one assignment; body contains `removedAt`. |
-| PUT | `/api/v1/accounts/{employeeId}/status` | Enable or disable; body contains `accountStatus` and `statusEffectiveAt`. |
-| DELETE | `/api/v1/accounts/{employeeId}/terminate` | Final deletion; body contains `terminatedAt`. |
+| GET | `/v1/accounts` | Daily account aggregation; optionally filter by role display name. |
+| GET | `/v1/accounts/{employeeId}` | Check existence and read one complete account. |
+| GET | `/v1/roles` | Aggregate role definitions already known to Pharos. |
+| POST | `/v1/accounts` | Create an ENABLED account with initial approved roles. |
+| PUT | `/v1/accounts/{employeeId}/profile` | Replace the complete mutable employee profile. |
+| POST | `/v1/accounts/{employeeId}/roles` | Add one complete approved role. |
+| DELETE | `/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one assignment; body contains `removedAt`. |
+| PUT | `/v1/accounts/{employeeId}/status` | Enable or disable; body contains `accountStatus` and `statusEffectiveAt`. |
+| DELETE | `/v1/accounts/{employeeId}/terminate` | Final deletion; body contains `terminatedAt`. |
 
-**Pharos internal demonstration only:** `GET /api/v1/audit-events?employeeId=WU100482&page=0&size=100`. It shows retained before/after evidence, including after termination. It is not an iPass connector operation and must be restricted by the internal gateway and network policy; it is not an external iPass route.
+**Pharos internal demonstration only:** `GET /v1/audit-events?employeeId=WU100482&page=0&size=100`. It shows retained before/after evidence, including after termination. It is not an iPass connector operation and must be restricted by the internal gateway and network policy; it is not an external iPass route.
 
 ## Reading accounts and roles
 
-- Use `page=0&size=100` (maximum `500`); continue while `hasNext=true`. Accounts sort by `employeeId`; roles by `entitlementValue`.
+- Use `page=0&size=100` (maximum `500`); continue while `hasNext=true`. Accounts sort by first name, last name, then `employeeId`. Roles sort by `entitlementValue`.
 - Account lists use `accounts`; the catalog uses `roles`. Account reads include complete profiles and all current role details. ENABLED and DISABLED accounts are included; deleted accounts are excluded.
-- `GET /api/v1/accounts?roleDisplayName=KYC_ANALYST_QA&page=0&size=100` matches the exact name and case, without trimming or wildcards. If multiple role IDs share the name, each matching account appears once with all its roles.
+- `GET /v1/accounts?roleDisplayName=KYC_ANALYST_QA&page=0&size=100` matches the exact name and case, without trimming or wildcards. If multiple role IDs share the name, each matching account appears once with all its roles.
 - No matches, including an unknown role display name, returns `200` with `accounts: []`. A supplied blank filter or a value longer than 200 characters returns `400`.
 - Role aggregation includes known unused and non-requestable roles; it does not discover the full iPass catalog. Connection testing can reuse the account list with `size=1`.
 

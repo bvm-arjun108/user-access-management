@@ -154,7 +154,7 @@ class ImportIpassDataTest(unittest.TestCase):
                                       (200, {"employeeId": self.row["Owner ID"], "status": "SUCCESS"}, "create-id")]
         importer.apply_plan(payloads, report, client)
         self.assertEqual(report["results"][0]["result"], "created")
-        self.assertEqual(client.request.call_args.args, ("POST", "/api/v1/accounts", payloads[0]))
+        self.assertEqual(client.request.call_args.args, ("POST", "/v1/accounts", payloads[0]))
 
     def test_existing_accounts_are_not_overwritten_or_reenabled(self):
         payloads, report = self.plan()

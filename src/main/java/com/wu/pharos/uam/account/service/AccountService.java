@@ -44,7 +44,8 @@ public class AccountService {
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public AccountPage list(int page, int size, String roleDisplayName) {
-    var pageable = PageRequest.of(page, size, Sort.by("employeeId"));
+    var pageable = PageRequest.of(page, size,
+        Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId")));
     var found = roleDisplayName == null ? employees.findAllBy(pageable) : employees.findByRoleDisplayName(roleDisplayName, pageable);
     var ids = found.stream().map(EmployeeEntity::getEmployeeId).toList();
     var grouped = ids.isEmpty()

@@ -377,14 +377,14 @@ def apply_plan(payloads, report, client):
         employee_id = payload["employeeId"]
         result = {"employeeId": employee_id}
         try:
-            status, body, correlation = client.request("GET", "/api/v1/accounts/" + quote(employee_id, safe=""))
+            status, body, correlation = client.request("GET", "/v1/accounts/" + quote(employee_id, safe=""))
             if status == 200:
                 if body.get("oktaAccountId") != payload["oktaAccountId"]:
                     result.update(result="failed", reason="Existing account has a different Okta ID; check the target environment.")
                 else:
                     result.update(result="existing", reason="Existing account retained; profile, roles and status were not changed.")
             elif status == 404:
-                status, body, correlation = client.request("POST", "/api/v1/accounts", payload)
+                status, body, correlation = client.request("POST", "/v1/accounts", payload)
                 if status == 200 and body.get("employeeId") == employee_id and body.get("status") == "SUCCESS":
                     result.update(result="created")
                 else:
