@@ -35,6 +35,8 @@ Every request gets a Pharos-generated `X-Correlation-ID`. SLF4J MDC includes tha
 - **Gateway 401/403:** API Gateway/Lambda rejects missing/invalid credentials or denied access before forwarding. Gateway error bodies and request IDs are gateway-owned; use gateway/Lambda logs.
 - **500:** find the response's correlation ID in the log for diagnostic exception types, SQL state and stack frames. Credentials, query strings, request bodies and exception messages containing data are not logged.
 
+Optional initial JSON loading: the [iPass import script](scripts/README.md) prepares the employee/contractor export and creates eligible accounts through the API with audit. It is dry-run by default; the Spring Boot application does not require Python.
+
 ### Run checks
 
 Unit tests use JUnit and Mockito with mocked repositories. They do not start Spring Boot or connect to a database.

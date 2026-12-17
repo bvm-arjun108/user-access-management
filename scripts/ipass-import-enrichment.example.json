@@ -1,0 +1,34 @@
+{
+  "sourceSystems": {
+    "PharosEmployees": "WORKDAY",
+    "PharosContractors": "VNDLY"
+  },
+  "employeeLastSyncedAt": "2026-12-16T14:00:00Z",
+  "employees": {
+    "CNT200731": {
+      "companyName": "Western Union",
+      "country": "USA",
+      "businessUnit": "North America",
+      "city": "Denver",
+      "email": null
+    }
+  },
+  "managers": {
+    "WU100210": {
+      "firstName": "Maya",
+      "middleName": "R",
+      "lastName": "Patel"
+    }
+  },
+  "roles": {
+    "00gh35t89786thgf": {
+      "roleDescription": "KYC Analyst access in Pharos QA"
+    },
+    "00gbk47m98621pqrs": {
+      "roleDescription": "BKYC Analyst access in Pharos QA"
+    },
+    "00ggs68n75432uvwx": {
+      "roleDescription": "GSI Analyst access in Pharos QA"
+    }
+  }
+}

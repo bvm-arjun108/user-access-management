@@ -7,7 +7,7 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:5440/uam
+    url: jdbc:postgresql://localhost:5449/uam
     username: uam
     password: "M7kzZ_tnDXAdJA-05vop51qg9cRJuCAexW88KUaLPlRCwE9cmfyrOKuQF2pxnhVq"
     hikari:

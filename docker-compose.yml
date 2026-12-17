@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: uam
       POSTGRES_PASSWORD: "M7kzZ_tnDXAdJA-05vop51qg9cRJuCAexW88KUaLPlRCwE9cmfyrOKuQF2pxnhVq"
     ports:
-      - "127.0.0.1:5440:5432"
+      - "127.0.0.1:5449:5432"
     volumes:
       - uam_api_data:/var/lib/postgresql/data
       - ./ddl/01_create_schema.sql:/docker-entrypoint-initdb.d/01_create_schema.sql:ro
