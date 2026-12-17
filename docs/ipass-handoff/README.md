@@ -4,6 +4,61 @@
 
 iPass sends approved access changes and current employee details to Pharos. Pharos saves the account, approved business roles and audit history. iPass manages approvals and Okta application-group membership; these APIs do not call Okta.
 
+## 1. Base URL
+
+Pharos will provide the HTTPS base URL for each shared deployment. Use it without a trailing slash, followed by the API path:
+
+```none
+<PHAROS_BASE_URL>/api/v1/accounts
+```
+
+In Postman, set the collection variable `baseUrl`. The distributed collection initially points to the developer-local server; replace that value before connecting from iPass.
+
+## 2. Environments
+
+| Pharos target | Base URL | Availability |
+| --- | --- | --- |
+| Shared test / QA | To be provided by Pharos | Confirm the shared target and connectivity before connector testing. |
+| Production | To be provided by Pharos | Use the approved production URL and its supplied API key. |
+| Local developer instance | Not an iPass integration target | Local collection testing only; the port follows application.yml. |
+
+The base URL selects the Pharos deployment. API paths stay the same; no environment parameter is required in the URI or payload. The list of shared deployments is still to be agreed.
+
+## 3. Authorization and headers
+
+External calls must include both headers below. API Gateway validates the environment API key; the Lambda authorizer validates the access token and route permissions. Invalid requests are rejected before reaching EKS. Spring Boot does not store these credentials or repeat their validation.
+
+```none
+x-api-key: <API_KEY_FOR_TARGET_ENVIRONMENT>
+Authorization: Bearer <ACCESS_TOKEN>
+Accept: application/json
+```
+
+| Header | Value | Validated by |
+| --- | --- | --- |
+| `x-api-key` | API key supplied for the target environment | API Gateway |
+| `Authorization` | `Bearer <access-token>` | Lambda authorizer |
+
+Pharos/security teams provide gateway access and token-acquisition details separately. Do not publish credentials. Send `Content-Type: application/json` with JSON bodies, including DELETE bodies.
+
+**Swagger:** select Authorize and fill both ApiGatewayKey and GatewayAuthorization. Paste only the access-token value; Swagger adds Bearer. **Postman:** set `baseUrl`, `apiKey` and `accessToken`. Both headers are already configured. **Direct local testing:** headers are unnecessary because the call bypasses AWS; there is no Spring security flag or local key configuration.
+
+**Internal audit:** publish this route only through the restricted Pharos internal gateway/network path, with Lambda authorizing internal callers. Do not expose it on the external iPass gateway. The Postman audit folder uses `auditBaseUrl`, `auditApiKey` and `auditAccessToken` for that separately controlled target; these are client variables, not Spring settings.
+
+## 4. Test connectivity
+
+Reuse account aggregation with `size=1`; no separate test-connection API is required. Replace the placeholders below with the supplied shared URL and integration credential:
+
+```bash
+curl --request GET \
+  --url '<PHAROS_BASE_URL>/api/v1/accounts?page=0&size=1' \
+  --header 'Accept: application/json' \
+  --header 'x-api-key: <API_KEY_FOR_TARGET_ENVIRONMENT>' \
+  --header 'Authorization: Bearer <ACCESS_TOKEN>'
+```
+
+Expect `200`, a JSON account page and an `X-Correlation-ID` response header; an empty accounts array is valid. Direct local calls omit both credentials. Gateway `401`/`403` responses may have a gateway-specific body/request ID and never appear in Pharos logs; check API Gateway/Lambda logs for rejected requests.
+
 ## Access flow
 
 - PharosUser requests a role such as `KYC_ANALYST_QA` in iPass. No separate login request is required.
@@ -29,7 +84,7 @@ Use the agreed shared HTTPS base URL for integration. It is **not yet supplied**
 | PUT | `/api/v1/accounts/{employeeId}/status` | Enable or disable; body contains `accountStatus` and `statusEffectiveAt`. |
 | DELETE | `/api/v1/accounts/{employeeId}/terminate` | Final deletion; body contains `terminatedAt`. |
 
-**Pharos internal demonstration only:** `GET /api/v1/audit-events?employeeId=WU100482&page=0&size=100`. It shows retained before/after evidence, including after termination. It is not an iPass connector operation and requires a separate audit-read credential when security is enabled.
+**Pharos internal demonstration only:** `GET /api/v1/audit-events?employeeId=WU100482&page=0&size=100`. It shows retained before/after evidence, including after termination. It is not an iPass connector operation and must be restricted by the internal gateway and network policy; it is not an external iPass route.
 
 ## Reading accounts and roles
 
@@ -135,18 +190,16 @@ Send date-times with a timezone (`Z` or a numeric offset); Pharos stores the ins
 | --- | --- |
 | 200 | Operation succeeded, including an empty list. |
 | 400 | Invalid input, duplicate creation/initial role IDs, conflicting identity or an ineligible enable. |
-| 401 / 403 | When security is enabled: missing/invalid credential, or insufficient permission. Do not treat these as an absent account. |
+| 401 / 403 | Gateway/Lambda rejection: missing/invalid credentials or denied access. Response shape and request IDs are gateway-owned. |
 | 404 | No current account for the requested employee. Account list/filter misses return an empty page instead. |
 | 500 | Unexpected processing/storage failure. Report the returned correlation ID to Pharos support. |
 
 - Lost Create response: check GET account before retrying. Existing accounts are rejected even for an identical payload.
 - Repeated Add does not duplicate access/reset assignedAt; metadata is refreshed. Repeated Remove/status changes are safe when unchanged. Repeated termination succeeds if a prior termination record exists.
 - Order requests per employee; stop old retries before rehire. Source timestamps are evidence, not sequencing keys.
-- Changes and before/after audit commit together. Rejected/unchanged requests create no successful-change audit. `X-Correlation-ID` links response, logs and audit. iPass retains approval evidence; Pharos records the calling service.
+- Changes and before/after audit commit together. Rejected/unchanged requests create no successful-change audit. `X-Correlation-ID` links responses, logs and audit for requests reaching Pharos. iPass retains approval evidence. Caller attribution is unattributed unless a server-established principal is available; credentials and arbitrary identity headers are not treated as identity.
 
-## Access and review items
-
-Pharos will provide the shared HTTPS URL and service credentials separately. Internal audit uses a different credential. Never publish credentials. Locally, `spring.security.enabled=false` needs no token and records `local-test`; true restores authentication after restart. Omission defaults to true.
+## Data mapping under review
 
 **Mapping pending:** the API still requires companyName, country, businessUnit and city for contractors. Their sample omits these, structured manager names, role descriptions and refresh timestamps. No nullability changes have been implemented. Resolve the [sample-data questions](sample-data-questions.md) before finalizing mapping. Home email is not work email; planned end date is not actual termination.
 
@@ -165,9 +218,9 @@ Pharos will provide the shared HTTPS URL and service credentials separately. Int
 Prepared, not published. Use `confluence-page.storage.xhtml` through the Confluence Cloud page API (`body.representation=storage`) or approved source editor; normal editor paste does not import XML.
 
 - Create the page and attach `pharos-ipass.openapi.yaml`, `Pharos-UAM.postman_collection.json` and `sample-data-questions.md`. Attach the ER image/draw.io if including the reference links.
-- Replace the OpenAPI attachment’s `servers[0].url` placeholder with the agreed shared HTTPS base URL. The repository’s canonical local Swagger spec keeps its relative server so it works on the active application port.
-- Insert the approved Cloud OpenAPI viewer at the marked section, selecting the attachment. Require OpenAPI 3.1, schema expansion and examples. Browsing needs no backend; live requests need a reachable API, credentials and the browser-origin access configuration required by your viewer.
-- Verify Create account expands manager, jobDetails and full iPassRoles; verify the account-list roleDisplayName parameter and the separate internal audit operation. Confirm there are no localhost/relative API targets or real tokens in the published attachment.
+- Replace the OpenAPI attachment’s `servers[0].url` placeholder with the agreed shared HTTPS base URL and the audit operation’s server placeholder with the restricted internal URL. The repository’s canonical local Swagger spec keeps its relative server so it works on the active application port.
+- Insert the approved Cloud OpenAPI viewer at the marked section, selecting the attachment. Require OpenAPI 3.1, schema expansion and examples. Browsing needs no backend; live requests need a reachable gateway, both credentials and the browser-origin access configuration required by your viewer.
+- Verify Create account expands manager, jobDetails and full iPassRoles; verify the account-list roleDisplayName parameter and the separate internal audit operation. Confirm there are no localhost/relative API targets or real API keys in the published attachment.
 - Configure the viewer and shared URL before publication. No third-party macro installation is assumed by the storage file.
 
 Confluence setup references: [Atlassian page API](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/), [Atlassian macro guidance](https://support.atlassian.com/confluence-cloud/docs/what-are-macros/), and an [OpenAPI viewer supporting attachments, OpenAPI 3.1 and optional live requests](https://marketplace.atlassian.com/apps/2956960728/openapi-viewer-for-confluence). Use the viewer approved for your organization.

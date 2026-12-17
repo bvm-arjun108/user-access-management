@@ -46,7 +46,7 @@ class CorrelationIdFilterTest {
   @ValueSource(ints = {200, 400, 401, 403, 404, 500})
   void logsEveryApiOutcomeWithTheResponseCorrelationId(int status) throws Exception {
     var request = new MockHttpServletRequest("GET", "/api/v1/accounts");
-    request.addHeader("Authorization", "Bearer do-not-log-me");
+    request.addHeader("x-api-key", "do-not-log-me");
     request.addHeader(CorrelationIdFilter.HEADER, "untrusted-caller-id");
     request.setQueryString("secret=do-not-log-query");
     var response = new MockHttpServletResponse();
@@ -92,6 +92,33 @@ class CorrelationIdFilterTest {
       assertThat(first).isNotEqualTo(second);
       assertThat(executor.submit(MDC::getCopyOfContextMap).get()).isNullOrEmpty();
     }
+  }
+
+  @Test
+  void callerIsUnattributedWithoutAServerPrincipalAndIdentityHeadersAreNotTrusted() throws Exception {
+    var request = new MockHttpServletRequest("GET", "/api/v1/accounts");
+    request.addHeader("x-api-key", "private-key");
+    request.addHeader("Authorization", "Bearer private-token");
+    request.addHeader("X-Caller", "forged-caller");
+    request.addHeader("X-Authenticated-User", "forged-user");
+    filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+      assertThat(MDC.get(CorrelationIdFilter.CALLER_KEY)).isEqualTo("unattributed");
+    });
+    assertThat(logs.list).allSatisfy(event -> {
+      assertThat(event.getMDCPropertyMap()).containsEntry("caller", "unattributed");
+      assertThat(event.getFormattedMessage()).doesNotContain("private-key", "private-token", "forged-caller", "forged-user");
+    });
+    assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
+  }
+
+  @Test
+  void serverEstablishedPrincipalCanSupplyCallerContextWithoutCredentialValidation() throws Exception {
+    var request = new MockHttpServletRequest("GET", "/api/v1/accounts");
+    request.setUserPrincipal(() -> "ipass-service");
+    filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+      assertThat(MDC.get(CorrelationIdFilter.CALLER_KEY)).isEqualTo("ipass-service");
+    });
+    assertThat(MDC.getCopyOfContextMap()).isNullOrEmpty();
   }
 
   private String requestOnWorker() throws Exception {

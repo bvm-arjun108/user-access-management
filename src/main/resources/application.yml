@@ -1,6 +1,4 @@
 spring:
-  security:
-    enabled: false # Local testing; set true to require API bearer tokens.
   application:
     name: pharos-uam
   main:
@@ -50,10 +48,6 @@ springdoc:
     disable-swagger-default-url: true
     display-request-duration: true
     persist-authorization: false
-uam:
-  security:
-    integration-token: "UAGXl3-MiL7jygv7bgyvrrH9BinHQ4pr4vzd_lQJEL6L-qO9JaQ5eekGvVLTZDCx"
-    audit-token: "-0wFXlyKVbJJZkqcCBP2-JX9WEsLbICu_rGWCEG0eLsOani7Uu2cfjWchVgDPXY-"
 logging:
   file:
     name: logs/pharos-uam.log

@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.data.domain.*;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import tools.jackson.databind.*;
@@ -34,7 +33,8 @@ public class AuditService {
     event.setAction(action);
     event.setEffectiveAt(effectiveAt);
     event.setProcessedAt(processedAt);
-    event.setPerformedBy(SecurityContextHolder.getContext().getAuthentication().getName());
+    String caller = MDC.get(CorrelationIdFilter.CALLER_KEY);
+    event.setPerformedBy(caller == null || caller.isBlank() ? CorrelationIdFilter.UNATTRIBUTED_CALLER : caller);
     event.setCorrelationId(UUID.fromString(MDC.get(CorrelationIdFilter.MDC_KEY)));
     event.setBeforeSnapshot(before == null ? null : mapper.writeValueAsString(before));
     event.setAfterSnapshot(after == null ? null : mapper.writeValueAsString(after));

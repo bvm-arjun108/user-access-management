@@ -1,20 +1,20 @@
 # Pharos UAM Postman collection
 
-1. In Postman, choose **Import → Files** and select `Pharos-UAM.postman_collection.json`.
-2. Open the collection’s **Variables**. `baseUrl` matches the current local application port; change it if your server runs elsewhere.
-3. With `spring.security.enabled=false`, leave both token variables blank. No Postman environment file or authorization setup is needed.
-4. Open a request and select **Send**. Full JSON request bodies, saved response examples and response checks are included.
+1. Import `Pharos-UAM.postman_collection.json` using **Postman → Import → Files**.
+2. Set `baseUrl` to the shared API Gateway URL and fill `apiKey` and `accessToken`. Both headers are already configured:
 
-The collection covers all 10 API operations, with separate employee/contractor examples, enable/disable examples and the optional role display-name filter:
+   ```http
+   x-api-key: {{apiKey}}
+   Authorization: Bearer {{accessToken}}
+   ```
 
-```http
-GET {{baseUrl}}/api/v1/accounts?roleDisplayName={{roleDisplayName}}&page={{page}}&size={{pageSize}}
-```
+3. For direct local testing, keep the default base URL and leave credentials blank. Spring Boot does not authenticate these headers and has no local security flag.
+4. Execute requests individually. Full request bodies, saved examples and response checks cover all 10 operations, including the role display-name filter.
 
-Match display names exactly, including case. Read subsequent pages while `hasNext=true`. Matching accounts include their full profile and every assigned role, including disabled accounts.
+The Lambda authorizer validates the access token and route permissions; API Gateway validates the environment API key. No real credentials are included. The security team provides token-acquisition details separately.
 
-For a walkthrough, execute requests individually: **Get employee account → Create employee account if 404 → Add BKYC role → List accounts by role display name → Update employee profile → Disable → Enable → Remove BKYC role → Terminate → Read employee audit history**. Creation rejects an existing account; termination deletes the current account and assignments. Audit remains available afterward. Contractor examples use a separate employee ID and include supplier.
+For the internal audit demonstration, set `auditBaseUrl`, `auditApiKey` and `auditAccessToken` to the restricted internal gateway and an authorized internal caller’s credentials. The audit route must not be published through the external iPass gateway. These variables configure the Postman client only; they are not Spring settings.
 
-When `spring.security.enabled=true`, set the local Postman value of `integrationToken` for account/role operations and `auditToken` for internal audit. The pre-request script selects the appropriate token; blank values send no Authorization header. Keep real tokens out of exported collections.
+Suggested lifecycle: Get account → Create if 404 → Add BKYC role → Filter accounts → Update profile → Disable → Enable → Remove BKYC role → Terminate → Read internal audit. Creation rejects existing accounts. Profile updates replace the complete mutable profile. Termination retains audit snapshots. Caller attribution is unavailable without a server-established principal and is then recorded as unattributed.
 
-Timestamp examples are fictional original source times. Change them to the actual source times, or JSON `null` where the API allows an unknown time. Identity, role IDs, display name, base URL and pagination are collection variables. No application code or database changes are required to import this collection.
+Gateway 401/403 responses can have gateway-defined bodies and identifiers. The collection does not assume those are Pharos ApiError responses or carry X-Correlation-ID. See the [Confluence handoff](../docs/ipass-handoff/README.md) for connection details and the [six payload examples](../docs/scenarios.md).

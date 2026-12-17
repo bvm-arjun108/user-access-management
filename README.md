@@ -22,18 +22,17 @@ mvn spring-boot:run
 
 Open **http://127.0.0.1:8083/swagger-ui.html**. Docker initializes the schema and tables from `ddl/01_create_schema.sql` when the database volume is first created. For an existing PostgreSQL instance, run that SQL file once, update the datasource settings in `application.yml`, and skip Docker. Existing Docker volumes keep their data; initialization scripts are not rerun on each restart.
 
-Local testing has `spring.security.enabled: false` in `application.yml`, so Swagger calls work without **Authorize**, including the internal audit demonstration. MDC logs and audit entries identify these calls as `local-test`.
+Direct local testing requires no gateway credentials. Spring Boot does not authenticate API keys or tokens and has no security-enable flag.
 
-Set `spring.security.enabled: true` and restart to require bearer tokens. This is an application-defined switch, wired into the security configuration. When enabled, all API calls require authentication, including GET. In Swagger **Authorize**, paste the token value only (without the `Bearer ` prefix). Use `uam.security.integration-token` for `ServiceToken` and the separate `uam.security.audit-token` for `PharosInternalToken`. If the flag is omitted, security defaults to enabled. Use Swagger and the [request examples](docs/scenarios.md) to create demo data.
+For shared deployments, iPass calls **API Gateway → Lambda authorizer → private EKS service** and sends both `x-api-key: <environment-api-key>` and `Authorization: Bearer <access-token>`. API Gateway validates the API key; Lambda authorizes the token and route. In Swagger **Authorize**, fill both `ApiGatewayKey` and `GatewayAuthorization`; paste the token without Bearer because Swagger adds it. Credentials and token-acquisition details come from the gateway/security team, not application.yml.
 
 ### Request logs and tracing
 
 Logs appear in the Spring Boot console and `logs/pharos-uam.log` relative to the application's working directory. Log files rotate at 10 MB, with up to seven days of history and a 100 MB archive cap.
 
-Every request gets a Pharos-generated `X-Correlation-ID`. SLF4J MDC includes that ID, the HTTP method and the authenticated service caller in application logs. API requests log start, completion, status and duration, including security rejections before a controller runs. The same ID is returned in error responses and saved with successful change audits. MDC is cleared/restored after each request so reused threads cannot mix requests.
+Every request gets a Pharos-generated `X-Correlation-ID`. SLF4J MDC includes that ID, the HTTP method and available server-established caller context. API requests reaching Pharos log start, completion, status and duration. Gateway authentication failures do not reach the application. The same ID is returned in error responses and saved with successful change audits. MDC is cleared/restored after each request so reused threads cannot mix requests.
 
-- **401 (security enabled):** no valid bearer credential was supplied. Swagger does not send one until you use **Authorize → ServiceToken**. Use `uam.security.integration-token` from `application.yml` for account/role APIs.
-- **403 (security enabled):** the credential is valid but lacks access; internal audit requires its separate token.
+- **Gateway 401/403:** API Gateway/Lambda rejects missing/invalid credentials or denied access before forwarding. Gateway error bodies and request IDs are gateway-owned; use gateway/Lambda logs.
 - **500:** find the response's correlation ID in the log for diagnostic exception types, SQL state and stack frames. Credentials, query strings, request bodies and exception messages containing data are not logged.
 
 ### Run checks
@@ -83,11 +82,13 @@ Swagger contains the full schemas, rules and examples. Its source of truth is [t
 - `account`: DTOs, controllers, mapping and transactional application service.
 - `audit`: automatic snapshots and the internal read endpoint.
 - `persistence`: JPA entities and Spring Data repositories; two database foreign keys.
-- `config` / `common`: bearer access control, strict JSON, correlation IDs and standard errors.
+- `config` / `common`: strict JSON, correlation IDs, caller context and standard application errors. Authentication is owned by AWS.
 - [Data model](docs/data-model.md), [ER diagram](docs/pharos-uam.drawio), [schema](ddl/01_create_schema.sql), [six examples](docs/scenarios.md).
 
 ## Deployment
 
-For deployment, set `spring.security.enabled: true` (or `SPRING_SECURITY_ENABLED=true`) and override the local settings through standard Spring configuration: SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD, UAM_SECURITY_INTEGRATION_TOKEN and UAM_SECURITY_AUDIT_TOKEN. Terminate TLS at the approved gateway, limit access to the intended callers, and verify that it forwards DELETE JSON bodies. Tokens are service credentials, not iPass approver identities. A standard X-Correlation-ID is generated per request. Payloads and bearer values are not logged.
+For deployment, configure API Gateway to require the environment API key and the Lambda authorizer to validate the access token and route permissions. Restrict EKS ingress to trusted gateway/network paths and publish the audit endpoint only through a separately restricted internal path. This repository does not provision AWS routes, Lambda authorization or EKS ingress policy; those deployment controls must be supplied by your platform setup. Preserve DELETE JSON bodies through the gateway.
+
+Override the local database settings through standard Spring configuration: SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD. No gateway keys or access tokens belong in application.yml. Pharos retains request validation, business rules, atomic audit writes and MDC tracing. Without a server-established principal, performedBy is `unattributed`; the application does not infer identity from credentials or arbitrary caller headers. API keys, tokens, payloads and SQL parameter values are not logged.
 
 The included server binds to loopback for local demonstration; sharing it with iPass requires deployment to an agreed reachable environment. Source timestamps do not prevent stale request replay: the connector must serialize employee lifecycle operations and retire retries from an earlier lifecycle before rehire. Audit has no public mutation APIs, and PostgreSQL rejects UPDATE/DELETE on its records; database administrators still control retention, backups and database permissions.

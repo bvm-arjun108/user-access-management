@@ -22,6 +22,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
   public static final String HEADER = "X-Correlation-ID";
   public static final String MDC_KEY = "correlationId";
   public static final String CALLER_KEY = "caller";
+  public static final String UNATTRIBUTED_CALLER = "unattributed";
   private static final Logger LOG = LoggerFactory.getLogger(CorrelationIdFilter.class);
 
   @Override
@@ -31,11 +32,14 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     String correlationId = UUID.randomUUID().toString();
     long started = System.nanoTime();
     boolean failed = false;
-    // Keep the context outside Spring Security so rejected requests are traced too.
+    // Trace requests that reach Pharos; gateway authentication failures never enter this filter.
     response.setHeader(HEADER, correlationId);
     MDC.put(MDC_KEY, correlationId);
     MDC.put("httpMethod", request.getMethod());
-    MDC.put(CALLER_KEY, "anonymous");
+    // A gateway identity mapping is not assumed. Never infer a caller from credentials or arbitrary headers.
+    var principal = request.getUserPrincipal();
+    String caller = principal == null ? null : principal.getName();
+    MDC.put(CALLER_KEY, caller == null || caller.isBlank() ? UNATTRIBUTED_CALLER : caller.replaceAll("[\r\n\t]", "_"));
     // Exclude query strings and bodies; constrain user-controlled text to a single log line.
     String path = request.getRequestURI().replaceAll("[\r\n\t]", "_");
     path = path.substring(0, Math.min(path.length(), 256));

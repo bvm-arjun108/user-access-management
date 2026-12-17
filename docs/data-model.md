@@ -18,3 +18,5 @@ Employee account_status is ENABLED or DISABLED. Current employment_status is ACT
 Manager and jobDetails are flattened source fields in employee. Manager identity is not a foreign key: a manager need not have a Pharos account. No separate Okta account, role owner or assignment-history table is needed. Audit supplies history. Only ipass_role has env because the single employee identity may span roles; the API does not populate or infer it.
 
 The editable [draw.io diagram](pharos-uam.drawio) shows every physical field, nullability, keys and FK endpoints. [SQL initialization file](../ddl/01_create_schema.sql) is the schema source of truth. `scripts/build-erd.py` regenerates the diagram directly from it.
+
+Gateway authentication does not change the table model. Audit caller context comes only from a server-established principal when available; otherwise `performed_by` is `unattributed`. API keys/access tokens are not stored in these tables or used by Spring to infer identity.

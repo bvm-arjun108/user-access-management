@@ -3,7 +3,7 @@
   "info": {
     "title": "Pharos UAM API",
     "version": "1.0.0",
-    "description": "Review scope: **list accounts**, **get one account**, **list Pharos roles**, **create an account with its initial approved roles**, **add a role to an existing account**, **update user details**, **remove an assigned role**, **disable or enable an account**, and **terminate an account**. Account reads return complete employee profiles and assigned roles; role aggregation returns the complete role catalog. Creation accepts employee details and complete initial approved role definitions.\n\n**Internal audit demonstration:** a separate read-only GET /api/v1/audit-events documents Pharos audit evidence. It is for authorized Pharos support/audit users only; iPass does not call it as part of integration.\n\n**Data ownership:** iPass supplies the employee profile and complete approved role details. Pharos stores them and manages application account status and access enforcement. iPass supplies original source times when known: employeeUpdatedAt, role assignedAt, removedAt, statusEffectiveAt and terminatedAt. employeeLastSyncedAt records the iPass refresh time. Pharos records processedAt in audit and statusChangedAt when it changes account access. Temporary disablement retains roles; termination deletes the user and writes an audit record. A later return requires Create account. Read APIs return the data stored in Pharos for reconciliation; they are not the source of new employee or role definitions.\n\n**Timestamp rules:** send RFC 3339 timestamps with Z or a numeric timezone offset. Pharos preserves the instant in UTC. Original event-time availability must be confirmed with iPass. Timestamps belong in JSON bodies. Include the timestamp field with null when its original source time is unavailable. employeeLastSyncedAt remains the required snapshot refresh time. Never replace a source time with a batch or processing time. Source times describe history; access changes when Pharos processes the request.\n\n**Naming:** accounts and roles are collections; employeeId selects one account. profile updates employee details, and status sets account access status. iPassRoles contains assigned roles; roles contains catalog definitions. entitlementValue is the alphanumeric ID from iPass; displayName is the role\u2019s name. Employment status and account status are separate. Disabled accounts retain their roles.\n\n**Local testing:** this project sets spring.security.enabled=false in application.yml; Swagger calls then work without Authorize, and logs/audit identify the caller as local-test. Set spring.security.enabled=true and restart to enforce the authentication requirements below. If omitted, the flag defaults to true.\n\n**Authentication (when enabled):** integration operations require the configured iPass bearer token. The internal audit endpoint requires the separate Pharos audit-read token. All account and role operations, including GET, require authentication. In Swagger, select Authorize and paste the ServiceToken value only (without the Bearer prefix). Missing or invalid credentials return 401; a valid credential without the required access returns 403. Use the separate PharosInternalToken for audit. No credentials are embedded in this document. Local database and API token settings are in application.yml. Production access must use HTTPS through the approved gateway.\n\n**Implementation:** Spring Data JPA and PostgreSQL, with atomic audit writes and server-enforced uniqueness. iPass manages Okta membership; Pharos does not call Okta. iPass owns the disable-to-termination grace period. Requests are applied in processing order; source timestamps are retained evidence, not sequencing or replay keys. iPass must serialize changes per employee and stop obsolete lifecycle retries before sending a fresh creation after rehire. The API does not authenticate end-user sign-in or implement granular Pharos business permissions."
+    "description": "APIs for iPass to provision and manage Pharos accounts and approved roles, and reconcile stored accounts and roles. Audit APIs are for Pharos internal use only.\n\n### Authorization\nCalls through AWS API Gateway require both headers:\n\n| Header | Value | Validated by |\n| --- | --- | --- |\n| `x-api-key` | API key supplied for the target environment | API Gateway |\n| `Authorization` | `Bearer <access-token>` | Lambda authorizer |\n\nAPI keys are provided separately for each environment."
   },
   "servers": [
     {
@@ -38,12 +38,13 @@
     },
     {
       "name": "Pharos internal audit",
-      "description": "Internal read-only audit history. Included for the demonstration; not an iPass integration operation. Requires separate Pharos internal authorization."
+      "description": "Pharos internal demonstration only. Restrict through the internal gateway and network policy; do not publish this route through the external iPass gateway."
     }
   ],
   "security": [
     {
-      "ServiceToken": []
+      "ApiGatewayKey": [],
+      "GatewayAuthorization": []
     }
   ],
   "paths": {
@@ -1458,7 +1459,7 @@
         ],
         "operationId": "listAuditEvents",
         "summary": "List audit events (Pharos internal only)",
-        "description": "**Internal Pharos API \u2014 not part of the iPass connector.** Included here so the iPass team can review how Pharos retains evidence of applied changes. Only an authorized Pharos support/audit identity with audit-read permission may call it. An iPass integration credential does not grant audit access.\n\n- **History:** automatically record committed account creation, profile updates, role changes, enable/disable and termination. Save the audit entry and the business change in one transaction; if either fails, neither is committed. Rejected requests and requests that make no changes do not create successful-change audit entries.\n- **Evidence:** return the action, authenticated calling service, request correlation ID and full before/after account snapshots, including the role details at that time. iPass remains the source for approval evidence; the API caller is not the approver.\n- **Timestamps:** effectiveAt preserves the relevant original source time when supplied; processedAt records when Pharos committed the change. Unknown source times remain null. For account creation, effectiveAt is the supplied employeeUpdatedAt; each role\u2019s assignedAt remains in its snapshot.\n- **Termination and rehire:** history is retained after deletion. A fresh account has a new accountLifecycleId under the same employeeId, with only the newly approved roles. This identifier is generated by Pharos; iPass does not pass it.\n- **Reading:** employeeId is an optional filter. Return newest events first by processedAt, then eventId, both descending. Use page and size; continue while hasNext is true. No history returns 200 with auditEvents=[], including for an unknown employee. No current-account lookup is required.\n\nAudit records cannot be created, edited or deleted through this API. Snapshots contain employee data and are available only to authorized internal users. The example shows the retained termination snapshot with KYC and BKYC, followed by rehire with only KYC.",
+        "description": "**Internal Pharos API \u2014 not part of the iPass connector.** Included here so the iPass team can review how Pharos retains evidence of applied changes. Expose this route only through the restricted Pharos internal gateway/network path, never the external iPass gateway. API Gateway and Lambda own access control; Spring Boot does not validate credentials or grant audit permissions.\n\n- **History:** automatically record committed account creation, profile updates, role changes, enable/disable and termination. Save the audit entry and the business change in one transaction; if either fails, neither is committed. Rejected requests and requests that make no changes do not create successful-change audit entries.\n- **Evidence:** return the action, available caller context, request correlation ID and full before/after account snapshots, including the role details at that time. iPass remains the source for approval evidence; the API caller is not the approver.\n- **Timestamps:** effectiveAt preserves the relevant original source time when supplied; processedAt records when Pharos committed the change. Unknown source times remain null. For account creation, effectiveAt is the supplied employeeUpdatedAt; each role\u2019s assignedAt remains in its snapshot.\n- **Termination and rehire:** history is retained after deletion. A fresh account has a new accountLifecycleId under the same employeeId, with only the newly approved roles. This identifier is generated by Pharos; iPass does not pass it.\n- **Reading:** employeeId is an optional filter. Return newest events first by processedAt, then eventId, both descending. Use page and size; continue while hasNext is true. No history returns 200 with auditEvents=[], including for an unknown employee. No current-account lookup is required.\n\nAudit records cannot be created, edited or deleted through this API. Snapshots contain employee data and are available only to authorized internal users. The example shows the retained termination snapshot with KYC and BKYC, followed by rehire with only KYC.\n\n**Caller attribution:** without a container-established principal or an agreed verified gateway identity mapping, performedBy is unattributed. Credentials and arbitrary identity headers are not used to infer a caller. Approval evidence remains with iPass.",
         "parameters": [
           {
             "$ref": "#/components/parameters/AuditEmployeeId"
@@ -1507,7 +1508,7 @@
                           "action": "ACCOUNT_CREATED",
                           "effectiveAt": "2027-01-04T13:00:00Z",
                           "processedAt": "2027-01-04T14:00:02Z",
-                          "performedBy": "ipass-service",
+                          "performedBy": "unattributed",
                           "correlationId": "46871f05-c302-4c2b-85cb-b615bf2dc6af",
                           "before": null,
                           "after": {
@@ -1565,7 +1566,7 @@
                           "action": "ACCOUNT_TERMINATED",
                           "effectiveAt": "2026-12-30T18:00:00Z",
                           "processedAt": "2026-12-31T04:00:02Z",
-                          "performedBy": "ipass-service",
+                          "performedBy": "unattributed",
                           "correlationId": "4a8c1d4b-ab68-4d73-9029-6f6bf950c092",
                           "before": {
                             "employeeId": "WU100482",
@@ -1648,7 +1649,8 @@
         },
         "security": [
           {
-            "PharosInternalToken": []
+            "ApiGatewayKey": [],
+            "GatewayAuthorization": []
           }
         ],
         "x-internal": true
@@ -1657,15 +1659,16 @@
   },
   "components": {
     "securitySchemes": {
-      "ServiceToken": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Configured iPass integration bearer token. Grants account and role operations; does not grant internal audit access. No tokens are embedded in Swagger."
+      "ApiGatewayKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "Environment-specific API Gateway key supplied through the agreed secure channel. Validated at API Gateway, not in Spring Boot. Required together with GatewayAuthorization."
       },
-      "PharosInternalToken": {
+      "GatewayAuthorization": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Separate configured Pharos audit-read bearer token. Internal read-only access to audit history; does not grant provisioning access."
+        "description": "Access token validated by the configured Lambda authorizer. Enter the token value only; Swagger adds Bearer. Required together with ApiGatewayKey. Token acquisition details are provided by the gateway/security team."
       }
     },
     "parameters": {
@@ -1775,58 +1778,10 @@
         }
       },
       "Error401": {
-        "description": "Authentication is missing or invalid.",
-        "headers": {
-          "X-Correlation-ID": {
-            "$ref": "#/components/headers/CorrelationId"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "examples": {
-              "error": {
-                "summary": "Error",
-                "value": {
-                  "timestamp": "2026-12-15T14:00:00Z",
-                  "status": 401,
-                  "code": "UNAUTHORIZED",
-                  "message": "Authentication is missing or invalid.",
-                  "correlationId": "b40f091e-8df9-4fa7-8a5e-d32845c17737"
-                }
-              }
-            }
-          }
-        }
+        "description": "Rejected by API Gateway/Lambda because the required access token is missing or invalid. The gateway owns the error body and request identifier; it is not a Pharos ApiError response."
       },
       "Error403": {
-        "description": "The calling service is not authorized for this operation.",
-        "headers": {
-          "X-Correlation-ID": {
-            "$ref": "#/components/headers/CorrelationId"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "examples": {
-              "error": {
-                "summary": "Error",
-                "value": {
-                  "timestamp": "2026-12-15T14:00:00Z",
-                  "status": 403,
-                  "code": "FORBIDDEN",
-                  "message": "The calling service is not authorized for this operation.",
-                  "correlationId": "b40f091e-8df9-4fa7-8a5e-d32845c17737"
-                }
-              }
-            }
-          }
-        }
+        "description": "Rejected by API Gateway/Lambda because the API key is invalid, access is denied, or the route is restricted. The gateway owns the response shape and request identifier; the request may never reach Pharos."
       },
       "Error404": {
         "description": "No Pharos account exists for this employeeId, or the account was deleted.",
@@ -3234,7 +3189,7 @@
             "type": "string",
             "minLength": 1,
             "example": "ipass-service",
-            "description": "Authenticated calling service recorded by Pharos, not supplied in the request body. Identifies the API caller, not the person who approved access in iPass."
+            "description": "Available server-established caller context, or unattributed when no verified caller mapping is available. Pharos does not validate API keys/tokens or infer the caller from request credentials or arbitrary identity headers. This is not the iPass approver."
           },
           "correlationId": {
             "type": "string",
@@ -3284,7 +3239,7 @@
           "action": "ACCOUNT_TERMINATED",
           "effectiveAt": "2026-12-30T18:00:00Z",
           "processedAt": "2026-12-31T04:00:02Z",
-          "performedBy": "ipass-service",
+          "performedBy": "unattributed",
           "correlationId": "4a8c1d4b-ab68-4d73-9029-6f6bf950c092",
           "before": {
             "employeeId": "WU100482",

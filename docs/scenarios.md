@@ -1,6 +1,6 @@
 # Six demo requests
 
-Local testing needs no token while `spring.security.enabled=false`; when enabled, use the integration bearer token. Swagger lists every request/response schema; these examples contain fictional data.
+Direct local testing requires no credentials. Shared gateway calls require both x-api-key and Authorization: Bearer headers, validated by API Gateway/Lambda. Swagger contains the complete request/response schemas; all examples use fictional data.
 
 | Case | Request | Example |
 | --- | --- | --- |
@@ -13,6 +13,6 @@ Local testing needs no token while `spring.security.enabled=false`; when enabled
 
 Enable uses the same status operation with `{"accountStatus":"ENABLED","statusEffectiveAt":null}`. Remove a role using DELETE /api/v1/accounts/{employeeId}/roles/{entitlementValue} with `{"removedAt":null}`. These fields stay null only when the original source time is unavailable.
 
-Use Swagger **Try it out** with the request examples above to exercise the lifecycle. Then use the separate internal token to GET /api/v1/audit-events?employeeId=WU100482 and see before/after snapshots. Termination history remains visible after rehire; newly approved roles are the only ones restored.
+Use Swagger **Try it out** with the request examples above to exercise the lifecycle. Then use the restricted internal gateway with an authorized key/token pair to GET /api/v1/audit-events?employeeId=WU100482 and see before/after snapshots. Termination history remains visible after rehire; newly approved roles are the only ones restored.
 
 To see who currently has a role, call `GET /api/v1/accounts?roleDisplayName=KYC_ANALYST_QA&page=0&size=100`. Use the exact display name, including case, and read every page while `hasNext=true`. Disabled accounts are included. No matches returns `accounts: []`. Each result contains its full profile and all its assigned roles.

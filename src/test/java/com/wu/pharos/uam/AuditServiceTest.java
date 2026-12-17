@@ -12,13 +12,13 @@ import com.wu.pharos.uam.persistence.repository.AuditRepository;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.MDC;
 import org.springframework.data.domain.*;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,17 +32,20 @@ class AuditServiceTest {
   void setup() {
     service = new AuditService(repository, json);
     MDC.put(CorrelationIdFilter.MDC_KEY, "b40f091e-8df9-4fa7-8a5e-d32845c17737");
-    SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated("ipass-service", null, List.of()));
+    MDC.put(CorrelationIdFilter.CALLER_KEY, "ipass-service");
   }
 
   @AfterEach
   void cleanup() {
-    MDC.remove(CorrelationIdFilter.MDC_KEY);
-    SecurityContextHolder.clearContext();
+    MDC.clear();
   }
 
-  @Test
-  void recordsHistoricalSnapshotAndAuthenticatedCaller() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void recordsHistoricalSnapshotWithOrWithoutCallerContext(boolean callerKnown) throws Exception {
+    if (!callerKnown) {
+      MDC.remove(CorrelationIdFilter.CALLER_KEY);
+    }
     var request = json.readValue(getClass().getResourceAsStream("/create-account.json"), CreateAccountRequest.class);
     var employee = new EmployeeEntity();
     var mapper = new AccountMapper();
@@ -60,7 +63,7 @@ class AuditServiceTest {
     var saved = captured.getValue();
     assertThat(saved.getEventId()).isNotNull();
     assertThat(saved.getAccountLifecycleId()).isEqualTo(employee.getAccountLifecycleId());
-    assertThat(saved.getPerformedBy()).isEqualTo("ipass-service");
+    assertThat(saved.getPerformedBy()).isEqualTo(callerKnown ? "ipass-service" : "unattributed");
     assertThat(saved.getEffectiveAt()).isNull();
     assertThat(saved.getAfterSnapshot()).isNull();
     assertThat(json.readTree(saved.getBeforeSnapshot()).get("city").asString()).isEqualTo(request.city());

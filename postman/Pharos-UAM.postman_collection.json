@@ -3,10 +3,27 @@
     "_postman_id": "e233cc04-28e9-48ec-8b5e-fce2551ed561",
     "name": "Pharos UAM API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Complete Pharos UAM collection generated from the current Swagger contract. All 10 method/path operations are covered, including account lookup, employee/contractor creation, full-profile update, roles, enable/disable, termination and internal audit. The optional roleDisplayName filter is included.\n\nLocal default: spring.security.enabled=false, so no tokens are needed. baseUrl follows the current application.yml port. Change collection Variables if required. Blank token variables send no Authorization header. When security is enabled, fill integrationToken for provisioning and auditToken for the internal audit endpoint. No real credentials are included.\n\nRequests use fictional data and are intended for individual execution. Suggested lifecycle: Get employee account → Create employee account if 404 → Add BKYC role → List accounts by role display name → Update employee profile → Disable → Enable → Remove BKYC role → Terminate → Read employee audit history. Creation rejects existing accounts. Full account reads include all fields and role details. Unknown original source timestamps can be changed to JSON null. iPass manages Okta membership separately.\n\nEach request checks its expected HTTP status; collection tests check JSON and X-Correlation-ID. Account lookup accepts 200 or 404 for the pre-create existence check. Test output is shown under Test Results."
+    "description": "Pharos account provisioning, employee profiles, approved roles and reconciliation. Authentication and authorization are enforced by AWS API Gateway and its Lambda authorizer, before requests reach EKS.\n\n## 1. Base URL and environments\n\nSet `baseUrl` to the agreed shared gateway URL, without a trailing slash. Shared test and production URLs are to be provided by Pharos. The initial `http://127.0.0.1:8083` value is direct developer-local testing only. Paths remain `/api/v1/...`; no environment URI/body parameter is required.\n\nInternal audit uses `auditBaseUrl`: direct local URL initially, restricted internal gateway in shared deployments. Do not expose this route through the external iPass gateway.\n\n## 2. Authorization — both headers required through AWS\n\n| Header | Value | Validated by |\n| --- | --- | --- |\n| `x-api-key` | Environment API key | API Gateway |\n| `Authorization` | `Bearer <access-token>` | Lambda authorizer |\n\nSet `apiKey` and `accessToken` in collection Variables. Collection API Key authorization adds x-api-key; each request explicitly includes Authorization. Enter the access token without a prefix because the header adds Bearer. Credentials and token-acquisition details are supplied separately by the gateway/security team. Keep real values out of exported collections.\n\nFor authorized internal audit, use `auditBaseUrl`, `auditApiKey` and `auditAccessToken`. These are Postman client settings for the internal gateway, not keys or validation configured in Spring Boot.\n\nDirect local calls require no credentials; leave variables blank. There is no Spring security flag. Direct access to the deployed EKS service must be restricted to trusted gateway/network paths.\n\n## 3. Test connectivity\n\nCall **List all accounts** with `page=0`, `pageSize=1`; restore pageSize afterward. No separate connection-test API is needed.\n\n```bash\ncurl --request GET \\\n  --url '<PHAROS_GATEWAY_BASE_URL>/api/v1/accounts?page=0&size=1' \\\n  --header 'Accept: application/json' \\\n  --header 'x-api-key: <ENVIRONMENT_API_KEY>' \\\n  --header 'Authorization: Bearer <ACCESS_TOKEN>'\n```\n\nExpect HTTP 200, an account page (possibly empty) and X-Correlation-ID. Gateway 401/403 responses have gateway-defined bodies and request identifiers; they may never reach Pharos or appear in application logs. Use gateway/Lambda logs for authentication failures.\n\n## 4. Requests and examples\n\nAll 10 operations are included, with complete employee/contractor payloads, saved responses, role filtering, status changes and internal audit. Execute requests individually: Get account → Create if 404 → Add role → Filter accounts → Update full profile → Disable → Enable → Remove role → Terminate → Read internal audit.\n\nCreation rejects existing accounts. Disable retains roles; termination removes the current account and assignments while retaining audit snapshots. iPass manages Okta membership separately. Missing caller identity is recorded as unattributed rather than inferred from credentials. Sample data is fictional.\n"
   },
   "auth": {
-    "type": "noauth"
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
   },
   "variable": [
     {
@@ -70,46 +87,49 @@
       "description": "Records per page; 1 to 500."
     },
     {
-      "key": "integrationToken",
+      "key": "apiKey",
       "value": "",
       "type": "string",
-      "description": "Leave blank locally. Set your local Postman value only when spring.security.enabled=true."
+      "description": "Environment API key validated by AWS API Gateway; not configured in Spring Boot. Leave blank for direct local testing."
     },
     {
-      "key": "auditToken",
+      "key": "auditApiKey",
       "value": "",
       "type": "string",
-      "description": "Separate internal audit credential; leave blank locally. Do not export real tokens."
+      "description": "API key for the restricted Pharos internal gateway, supplied separately. Not a Spring setting."
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "Access token validated by the Lambda authorizer. Enter token only; the Authorization header adds Bearer."
+    },
+    {
+      "key": "auditAccessToken",
+      "value": "",
+      "type": "string",
+      "description": "Access token authorized for the restricted internal audit gateway; token only."
+    },
+    {
+      "key": "auditBaseUrl",
+      "value": "http://127.0.0.1:8083",
+      "type": "string",
+      "description": "Direct local URL by default. Replace with the restricted internal gateway URL for internal audit; never the external iPass gateway."
     }
   ],
   "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "const path = pm.variables.replaceIn(pm.request.url.toString()).split(\"?\")[0];",
-          "const tokenName = path.endsWith(\"/api/v1/audit-events\") ? \"auditToken\" : \"integrationToken\";",
-          "const token = pm.variables.get(tokenName);",
-          "pm.request.headers.remove(\"Authorization\");",
-          "if (typeof token === \"string\" && token.trim() !== \"\") {",
-          "  pm.request.headers.upsert({ key: \"Authorization\", value: \"Bearer \" + token.trim() });",
-          "}"
-        ]
-      }
-    },
     {
       "listen": "test",
       "script": {
         "type": "text/javascript",
         "exec": [
-          "pm.test(\"Response is JSON\", function () {",
-          "  pm.response.to.be.json;",
-          "  pm.response.json();",
-          "});",
-          "pm.test(\"Response has a correlation ID\", function () {",
-          "  pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
-          "});"
+          "// Gateway auth failures do not necessarily carry Pharos error bodies/correlation IDs.",
+          "if (![401, 403].includes(pm.response.code)) {",
+          "  pm.test(\"Response is JSON\", function () { pm.response.to.be.json; pm.response.json(); });",
+          "  pm.test(\"Pharos response has a correlation ID\", function () {",
+          "    pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+          "  });",
+          "}"
         ]
       }
     }
@@ -127,6 +147,11 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -181,6 +206,11 @@
                   {
                     "key": "Accept",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -230,6 +260,11 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -268,6 +303,11 @@
                   {
                     "key": "Accept",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -306,6 +346,11 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -355,6 +400,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -405,6 +455,11 @@
                   {
                     "key": "Content-Type",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -455,6 +510,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -512,6 +572,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -564,6 +629,11 @@
                   {
                     "key": "Content-Type",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -616,6 +686,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -671,6 +746,11 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -720,6 +800,11 @@
                   {
                     "key": "Accept",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -773,6 +858,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -825,6 +915,11 @@
                   {
                     "key": "Content-Type",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -873,6 +968,11 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -938,6 +1038,11 @@
                   {
                     "key": "Accept",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -996,6 +1101,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -1049,6 +1159,11 @@
                   {
                     "key": "Content-Type",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -1108,6 +1223,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -1160,6 +1280,11 @@
                   {
                     "key": "Content-Type",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -1212,6 +1337,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -1271,6 +1401,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
@@ -1323,6 +1458,11 @@
                   {
                     "key": "Content-Type",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
@@ -1367,7 +1507,7 @@
     },
     {
       "name": "07 · Internal audit",
-      "description": "Pharos internal demonstration only. iPass does not call this endpoint as part of provisioning. When security is enabled, set auditToken; integrationToken cannot read audit.",
+      "description": "Pharos internal demonstration only. Use the restricted internal gateway/network path and its authorized credentials. Do not publish this endpoint through the external iPass gateway. AWS owns authorization.",
       "item": [
         {
           "name": "Read employee audit history",
@@ -1377,12 +1517,17 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auditAccessToken}}",
+                "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
+              "raw": "{{auditBaseUrl}}/api/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
               "host": [
-                "{{baseUrl}}"
+                "{{auditBaseUrl}}"
               ],
               "path": [
                 "api",
@@ -1407,7 +1552,7 @@
                 }
               ]
             },
-            "description": "**Internal Pharos API — not part of the iPass connector.** Included here so the iPass team can review how Pharos retains evidence of applied changes. Only an authorized Pharos support/audit identity with audit-read permission may call it. An iPass integration credential does not grant audit access.\n\n- **History:** automatically record committed account creation, profile updates, role changes, enable/disable and termination. Save the audit entry and the business change in one transaction; if either fails, neither is committed. Rejected requests and requests that make no changes do not create successful-change audit entries.\n- **Evidence:** return the action, authenticated calling service, request correlation ID and full before/after account snapshots, including the role details at that time. iPass remains the source for approval evidence; the API caller is not the approver.\n- **Timestamps:** effectiveAt preserves the relevant original source time when supplied; processedAt records when Pharos committed the change. Unknown source times remain null. For account creation, effectiveAt is the supplied employeeUpdatedAt; each role’s assignedAt remains in its snapshot.\n- **Termination and rehire:** history is retained after deletion. A fresh account has a new accountLifecycleId under the same employeeId, with only the newly approved roles. This identifier is generated by Pharos; iPass does not pass it.\n- **Reading:** employeeId is an optional filter. Return newest events first by processedAt, then eventId, both descending. Use page and size; continue while hasNext is true. No history returns 200 with auditEvents=[], including for an unknown employee. No current-account lookup is required.\n\nAudit records cannot be created, edited or deleted through this API. Snapshots contain employee data and are available only to authorized internal users. The example shows the retained termination snapshot with KYC and BKYC, followed by rehire with only KYC."
+            "description": "Internal Pharos audit evidence; gateway/network controls must restrict this route to internal callers. Spring does not validate API keys/tokens. The caller is unattributed without a server-established principal. Audit history, before/after snapshots and correlation IDs remain available."
           },
           "event": [
             {
@@ -1431,12 +1576,17 @@
                   {
                     "key": "Accept",
                     "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{auditAccessToken}}",
+                    "description": "Access token validated by the Lambda authorizer before forwarding to Pharos. Direct local calls do not validate this header."
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
+                  "raw": "{{auditBaseUrl}}/api/v1/audit-events?employeeId={{employeeId}}&page={{page}}&size={{pageSize}}",
                   "host": [
-                    "{{baseUrl}}"
+                    "{{auditBaseUrl}}"
                   ],
                   "path": [
                     "api",
@@ -1461,7 +1611,7 @@
                     }
                   ]
                 },
-                "description": "**Internal Pharos API — not part of the iPass connector.** Included here so the iPass team can review how Pharos retains evidence of applied changes. Only an authorized Pharos support/audit identity with audit-read permission may call it. An iPass integration credential does not grant audit access.\n\n- **History:** automatically record committed account creation, profile updates, role changes, enable/disable and termination. Save the audit entry and the business change in one transaction; if either fails, neither is committed. Rejected requests and requests that make no changes do not create successful-change audit entries.\n- **Evidence:** return the action, authenticated calling service, request correlation ID and full before/after account snapshots, including the role details at that time. iPass remains the source for approval evidence; the API caller is not the approver.\n- **Timestamps:** effectiveAt preserves the relevant original source time when supplied; processedAt records when Pharos committed the change. Unknown source times remain null. For account creation, effectiveAt is the supplied employeeUpdatedAt; each role’s assignedAt remains in its snapshot.\n- **Termination and rehire:** history is retained after deletion. A fresh account has a new accountLifecycleId under the same employeeId, with only the newly approved roles. This identifier is generated by Pharos; iPass does not pass it.\n- **Reading:** employeeId is an optional filter. Return newest events first by processedAt, then eventId, both descending. Use page and size; continue while hasNext is true. No history returns 200 with auditEvents=[], including for an unknown employee. No current-account lookup is required.\n\nAudit records cannot be created, edited or deleted through this API. Snapshots contain employee data and are available only to authorized internal users. The example shows the retained termination snapshot with KYC and BKYC, followed by rehire with only KYC."
+                "description": "Internal Pharos audit evidence; gateway/network controls must restrict this route to internal callers. Spring does not validate API keys/tokens. The caller is unattributed without a server-established principal. Audit history, before/after snapshots and correlation IDs remain available."
               },
               "status": "OK",
               "code": 200,
@@ -1473,11 +1623,31 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"auditEvents\": [\n    {\n      \"eventId\": \"46871f05-c302-4c2b-85cb-b615bf2dc6af\",\n      \"accountLifecycleId\": \"e7864321-75a0-4b19-b261-e3c96609040f\",\n      \"employeeId\": \"WU100482\",\n      \"action\": \"ACCOUNT_CREATED\",\n      \"effectiveAt\": \"2027-01-04T13:00:00Z\",\n      \"processedAt\": \"2027-01-04T14:00:02Z\",\n      \"performedBy\": \"ipass-service\",\n      \"correlationId\": \"46871f05-c302-4c2b-85cb-b615bf2dc6af\",\n      \"before\": null,\n      \"after\": {\n        \"employeeId\": \"WU100482\",\n        \"oktaAccountId\": \"00u8k3m5n7P2qRsTu0h7\",\n        \"sourceSystem\": \"WORKDAY\",\n        \"firstName\": \"PharosUser\",\n        \"middleName\": null,\n        \"lastName\": \"Example\",\n        \"email\": \"pharos.user@example.com\",\n        \"employmentStatus\": \"ACTIVE\",\n        \"hireDate\": \"2026-12-01\",\n        \"terminationDate\": null,\n        \"employeeClass\": \"Employee\",\n        \"supplier\": null,\n        \"companyName\": \"Western Union\",\n        \"country\": \"USA\",\n        \"businessUnit\": \"North America\",\n        \"city\": \"Denver\",\n        \"employeeUpdatedAt\": \"2027-01-04T13:00:00Z\",\n        \"employeeLastSyncedAt\": \"2027-01-04T14:00:00Z\",\n        \"manager\": {\n          \"employeeId\": \"WU100210\",\n          \"firstName\": \"Maya\",\n          \"middleName\": \"R\",\n          \"lastName\": \"Patel\"\n        },\n        \"jobDetails\": {\n          \"department\": \"Financial Crime Compliance\",\n          \"jobCode\": \"2726T\",\n          \"jobTitle\": \"Senior Analyst AML Compliance\",\n          \"jobFamilyGroup\": \"Compliance\",\n          \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n        },\n        \"iPassRoles\": [\n          {\n            \"entitlementValue\": \"00gh35t89786thgf\",\n            \"entitlementType\": \"roles\",\n            \"displayName\": \"KYC_ANALYST_QA\",\n            \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n            \"isPharosGroup\": true,\n            \"isAvailableForRequest\": true,\n            \"isPrivileged\": false,\n            \"assignedAt\": \"2027-01-04T13:30:00Z\"\n          }\n        ],\n        \"accountStatus\": \"ENABLED\",\n        \"statusChangedAt\": \"2027-01-04T14:00:02Z\"\n      }\n    },\n    {\n      \"eventId\": \"4a8c1d4b-ab68-4d73-9029-6f6bf950c092\",\n      \"accountLifecycleId\": \"83a40a13-d354-492e-9d85-cf47c3698e81\",\n      \"employeeId\": \"WU100482\",\n      \"action\": \"ACCOUNT_TERMINATED\",\n      \"effectiveAt\": \"2026-12-30T18:00:00Z\",\n      \"processedAt\": \"2026-12-31T04:00:02Z\",\n      \"performedBy\": \"ipass-service\",\n      \"correlationId\": \"4a8c1d4b-ab68-4d73-9029-6f6bf950c092\",\n      \"before\": {\n        \"employeeId\": \"WU100482\",\n        \"oktaAccountId\": \"00u8k3m5n7P2qRsTu0h7\",\n        \"sourceSystem\": \"WORKDAY\",\n        \"firstName\": \"PharosUser\",\n        \"middleName\": null,\n        \"lastName\": \"Example\",\n        \"email\": \"pharos.user@example.com\",\n        \"employmentStatus\": \"ACTIVE\",\n        \"hireDate\": \"2026-12-01\",\n        \"terminationDate\": null,\n        \"employeeClass\": \"Employee\",\n        \"supplier\": null,\n        \"companyName\": \"Western Union\",\n        \"country\": \"USA\",\n        \"businessUnit\": \"North America\",\n        \"city\": \"Denver\",\n        \"employeeUpdatedAt\": \"2026-12-11T08:00:00Z\",\n        \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n        \"manager\": {\n          \"employeeId\": \"WU100210\",\n          \"firstName\": \"Maya\",\n          \"middleName\": \"R\",\n          \"lastName\": \"Patel\"\n        },\n        \"jobDetails\": {\n          \"department\": \"Financial Crime Compliance\",\n          \"jobCode\": \"2726T\",\n          \"jobTitle\": \"Senior Analyst AML Compliance\",\n          \"jobFamilyGroup\": \"Compliance\",\n          \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n        },\n        \"iPassRoles\": [\n          {\n            \"entitlementValue\": \"00gh35t89786thgf\",\n            \"entitlementType\": \"roles\",\n            \"displayName\": \"KYC_ANALYST_QA\",\n            \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n            \"isPharosGroup\": true,\n            \"isAvailableForRequest\": true,\n            \"isPrivileged\": false,\n            \"assignedAt\": \"2026-12-11T14:00:00Z\"\n          },\n          {\n            \"entitlementValue\": \"00gbk47m98621pqrs\",\n            \"entitlementType\": \"roles\",\n            \"displayName\": \"BKYC_ANALYST_QA\",\n            \"roleDescription\": \"BKYC Analyst access in Pharos QA\",\n            \"isPharosGroup\": true,\n            \"isAvailableForRequest\": true,\n            \"isPrivileged\": false,\n            \"assignedAt\": \"2026-12-12T15:00:00Z\"\n          }\n        ],\n        \"accountStatus\": \"ENABLED\",\n        \"statusChangedAt\": \"2026-12-11T14:00:02Z\"\n      },\n      \"after\": null\n    }\n  ],\n  \"page\": 0,\n  \"size\": 100,\n  \"hasNext\": false\n}"
+              "body": "{\n  \"auditEvents\": [\n    {\n      \"eventId\": \"46871f05-c302-4c2b-85cb-b615bf2dc6af\",\n      \"accountLifecycleId\": \"e7864321-75a0-4b19-b261-e3c96609040f\",\n      \"employeeId\": \"WU100482\",\n      \"action\": \"ACCOUNT_CREATED\",\n      \"effectiveAt\": \"2027-01-04T13:00:00Z\",\n      \"processedAt\": \"2027-01-04T14:00:02Z\",\n      \"performedBy\": \"unattributed\",\n      \"correlationId\": \"46871f05-c302-4c2b-85cb-b615bf2dc6af\",\n      \"before\": null,\n      \"after\": {\n        \"employeeId\": \"WU100482\",\n        \"oktaAccountId\": \"00u8k3m5n7P2qRsTu0h7\",\n        \"sourceSystem\": \"WORKDAY\",\n        \"firstName\": \"PharosUser\",\n        \"middleName\": null,\n        \"lastName\": \"Example\",\n        \"email\": \"pharos.user@example.com\",\n        \"employmentStatus\": \"ACTIVE\",\n        \"hireDate\": \"2026-12-01\",\n        \"terminationDate\": null,\n        \"employeeClass\": \"Employee\",\n        \"supplier\": null,\n        \"companyName\": \"Western Union\",\n        \"country\": \"USA\",\n        \"businessUnit\": \"North America\",\n        \"city\": \"Denver\",\n        \"employeeUpdatedAt\": \"2027-01-04T13:00:00Z\",\n        \"employeeLastSyncedAt\": \"2027-01-04T14:00:00Z\",\n        \"manager\": {\n          \"employeeId\": \"WU100210\",\n          \"firstName\": \"Maya\",\n          \"middleName\": \"R\",\n          \"lastName\": \"Patel\"\n        },\n        \"jobDetails\": {\n          \"department\": \"Financial Crime Compliance\",\n          \"jobCode\": \"2726T\",\n          \"jobTitle\": \"Senior Analyst AML Compliance\",\n          \"jobFamilyGroup\": \"Compliance\",\n          \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n        },\n        \"iPassRoles\": [\n          {\n            \"entitlementValue\": \"00gh35t89786thgf\",\n            \"entitlementType\": \"roles\",\n            \"displayName\": \"KYC_ANALYST_QA\",\n            \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n            \"isPharosGroup\": true,\n            \"isAvailableForRequest\": true,\n            \"isPrivileged\": false,\n            \"assignedAt\": \"2027-01-04T13:30:00Z\"\n          }\n        ],\n        \"accountStatus\": \"ENABLED\",\n        \"statusChangedAt\": \"2027-01-04T14:00:02Z\"\n      }\n    },\n    {\n      \"eventId\": \"4a8c1d4b-ab68-4d73-9029-6f6bf950c092\",\n      \"accountLifecycleId\": \"83a40a13-d354-492e-9d85-cf47c3698e81\",\n      \"employeeId\": \"WU100482\",\n      \"action\": \"ACCOUNT_TERMINATED\",\n      \"effectiveAt\": \"2026-12-30T18:00:00Z\",\n      \"processedAt\": \"2026-12-31T04:00:02Z\",\n      \"performedBy\": \"unattributed\",\n      \"correlationId\": \"4a8c1d4b-ab68-4d73-9029-6f6bf950c092\",\n      \"before\": {\n        \"employeeId\": \"WU100482\",\n        \"oktaAccountId\": \"00u8k3m5n7P2qRsTu0h7\",\n        \"sourceSystem\": \"WORKDAY\",\n        \"firstName\": \"PharosUser\",\n        \"middleName\": null,\n        \"lastName\": \"Example\",\n        \"email\": \"pharos.user@example.com\",\n        \"employmentStatus\": \"ACTIVE\",\n        \"hireDate\": \"2026-12-01\",\n        \"terminationDate\": null,\n        \"employeeClass\": \"Employee\",\n        \"supplier\": null,\n        \"companyName\": \"Western Union\",\n        \"country\": \"USA\",\n        \"businessUnit\": \"North America\",\n        \"city\": \"Denver\",\n        \"employeeUpdatedAt\": \"2026-12-11T08:00:00Z\",\n        \"employeeLastSyncedAt\": \"2026-12-11T14:00:00Z\",\n        \"manager\": {\n          \"employeeId\": \"WU100210\",\n          \"firstName\": \"Maya\",\n          \"middleName\": \"R\",\n          \"lastName\": \"Patel\"\n        },\n        \"jobDetails\": {\n          \"department\": \"Financial Crime Compliance\",\n          \"jobCode\": \"2726T\",\n          \"jobTitle\": \"Senior Analyst AML Compliance\",\n          \"jobFamilyGroup\": \"Compliance\",\n          \"jobFamily\": \"AML/CPCE Compliance Global Operations\"\n        },\n        \"iPassRoles\": [\n          {\n            \"entitlementValue\": \"00gh35t89786thgf\",\n            \"entitlementType\": \"roles\",\n            \"displayName\": \"KYC_ANALYST_QA\",\n            \"roleDescription\": \"KYC Analyst access in Pharos QA\",\n            \"isPharosGroup\": true,\n            \"isAvailableForRequest\": true,\n            \"isPrivileged\": false,\n            \"assignedAt\": \"2026-12-11T14:00:00Z\"\n          },\n          {\n            \"entitlementValue\": \"00gbk47m98621pqrs\",\n            \"entitlementType\": \"roles\",\n            \"displayName\": \"BKYC_ANALYST_QA\",\n            \"roleDescription\": \"BKYC Analyst access in Pharos QA\",\n            \"isPharosGroup\": true,\n            \"isAvailableForRequest\": true,\n            \"isPrivileged\": false,\n            \"assignedAt\": \"2026-12-12T15:00:00Z\"\n          }\n        ],\n        \"accountStatus\": \"ENABLED\",\n        \"statusChangedAt\": \"2026-12-11T14:00:02Z\"\n      },\n      \"after\": null\n    }\n  ],\n  \"page\": 0,\n  \"size\": 100,\n  \"hasNext\": false\n}"
             }
           ]
         }
-      ]
+      ],
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "x-api-key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{auditApiKey}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      }
     }
   ]
 }

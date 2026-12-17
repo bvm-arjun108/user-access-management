@@ -95,7 +95,7 @@ public class ApiExceptionHandler {
 
   private ResponseEntity<ApiError> response(HttpStatus status, String code, String message) {
     String correlation = MDC.get(CorrelationIdFilter.MDC_KEY);
-    // Never log employee payloads, bearer tokens, SQL parameters or exception messages.
+    // Never log employee payloads, API keys, SQL parameters or exception messages.
     if (status.is4xxClientError()) {
       LOG.warn("Request rejected code={} status={}", code, status.value());
     }
