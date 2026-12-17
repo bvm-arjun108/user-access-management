@@ -52,25 +52,19 @@ paths:
       - User accounts
       operationId: listAccounts
       summary: List user accounts
-      description: Returns the employee profiles and assigned role details previously received from iPass, together
-        with Pharos account status, for daily reconciliation (account aggregation). Includes ENABLED and DISABLED
-        accounts; excludes deleted accounts. Ordered by employeeId ascending. Read every page while hasNext is true.
-        An empty page returns 200 with accounts=[]. Connection testing may reuse this API with size=1. Optionally
-        filter by roleDisplayName to find accounts currently assigned a role with that exact display name. Matching
-        is case-sensitive, without trimming, partial matching or wildcards. If different role IDs share that display
-        name, an account assigned any of them is included once. Pagination applies to matching accounts. Each matching
-        account still includes its complete profile and all assigned roles. Omit the filter for daily aggregation
-        of all accounts. No matching assignments (including an unknown display name) returns 200 with accounts=[].
-        A supplied blank value or one longer than 200 characters returns 400.
+      description: >-
+        Lists employee profiles, account status, and assigned roles for daily reconciliation. Includes enabled
+        and disabled accounts, sorted by `employeeId`.
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/Size'
       - name: roleDisplayName
         in: query
         required: false
-        description: Optional exact, case-sensitive role display name. Omit to list all accounts. No trimming or
-          wildcard matching. Accounts assigned any role with this display name are returned once, including disabled
-          accounts. No matches returns an empty page. Blank values are rejected.
+        description: >-
+          Matches the exact, case-sensitive role display name without trimming. Omit to list all accounts.
+          Each matching account appears once with all its roles. No matches returns `200` with `accounts: []`.
+          Blank values return `400`.
         schema:
           type: string
           minLength: 1

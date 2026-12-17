@@ -177,7 +177,7 @@
                 }
               ]
             },
-            "description": "Returns the employee profiles and assigned role details previously received from iPass, together with Pharos account status, for daily reconciliation (account aggregation). Includes ENABLED and DISABLED accounts; excludes deleted accounts. Ordered by employeeId ascending. Read every page while hasNext is true. An empty page returns 200 with accounts=[]. Connection testing may reuse this API with size=1. Optionally filter by roleDisplayName to find accounts currently assigned a role with that exact display name. Matching is case-sensitive, without trimming, partial matching or wildcards. If different role IDs share that display name, an account assigned any of them is included once. Pagination applies to matching accounts. Each matching account still includes its complete profile and all assigned roles. Omit the filter for daily aggregation of all accounts. No matching assignments (including an unknown display name) returns 200 with accounts=[]. A supplied blank value or one longer than 200 characters returns 400."
+            "description": "Lists employee profiles, account status, and assigned roles for daily reconciliation. Includes enabled and disabled accounts, sorted by `employeeId`."
           },
           "event": [
             {
@@ -236,7 +236,7 @@
                     }
                   ]
                 },
-                "description": "Returns the employee profiles and assigned role details previously received from iPass, together with Pharos account status, for daily reconciliation (account aggregation). Includes ENABLED and DISABLED accounts; excludes deleted accounts. Ordered by employeeId ascending. Read every page while hasNext is true. An empty page returns 200 with accounts=[]. Connection testing may reuse this API with size=1. Optionally filter by roleDisplayName to find accounts currently assigned a role with that exact display name. Matching is case-sensitive, without trimming, partial matching or wildcards. If different role IDs share that display name, an account assigned any of them is included once. Pagination applies to matching accounts. Each matching account still includes its complete profile and all assigned roles. Omit the filter for daily aggregation of all accounts. No matching assignments (including an unknown display name) returns 200 with accounts=[]. A supplied blank value or one longer than 200 characters returns 400."
+                "description": "Lists employee profiles, account status, and assigned roles for daily reconciliation. Includes enabled and disabled accounts, sorted by `employeeId`."
               },
               "status": "OK",
               "code": 200,
