@@ -1,6 +1,6 @@
 # Pharos UAM
 
-The iPass provisioning API for Pharos. Java 21, Spring Boot 4, Spring Data JPA and PostgreSQL 16. iPass supplies employee details and complete approved roles; Pharos stores and enforces the account state. Okta membership remains with iPass.
+The iPass provisioning API for Pharos. Java 21, Spring Boot 4, Spring Data JPA and PostgreSQL 16. iPass supplies employee details and complete approved roles; Pharos stores and enforces the user profile state. Okta membership remains with iPass.
 
 ## Run locally
 
@@ -35,7 +35,7 @@ Every request gets a Pharos-generated `X-Correlation-ID`. SLF4J MDC includes tha
 - **Gateway 401/403:** API Gateway/Lambda rejects missing/invalid credentials or denied access before forwarding. Gateway error bodies and request IDs are gateway-owned; use gateway/Lambda logs.
 - **500:** find the response's correlation ID in the log for diagnostic exception types, SQL state and stack frames. Credentials, query strings, request bodies and exception messages containing data are not logged.
 
-Optional initial JSON loading: the [iPass import script](scripts/README.md) prepares the employee/contractor export and creates eligible accounts through the API with audit. It is dry-run by default; the Spring Boot application does not require Python.
+Optional initial JSON loading: the [iPass import script](scripts/README.md) prepares the employee/contractor export and creates eligible user profiles through the API with audit. It is dry-run by default; the Spring Boot application does not require Python.
 
 ### Run checks
 
@@ -51,15 +51,15 @@ mvn test
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/v1/accounts` | Complete accounts for daily aggregation; optional roleDisplayName filter |
-| GET | `/v1/accounts/{employeeId}` | Existing-account check and full profile |
+| GET | `/v1/userProfile` | Complete user profiles for daily aggregation; optional roleDisplayName filter |
+| GET | `/v1/userProfile/{employeeId}` | Existing-account check and full profile |
 | GET | `/v1/roles` | Stored full role definitions for aggregation |
-| POST | `/v1/accounts` | Create ENABLED account with initial approved roles |
-| PUT | `/v1/accounts/{employeeId}/profile` | Replace complete mutable employee profile |
-| POST | `/v1/accounts/{employeeId}/roles` | Add one complete role; retain other roles |
-| DELETE | `/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one role; JSON body contains removedAt |
-| PUT | `/v1/accounts/{employeeId}/status` | Enable/disable; retain profile and roles |
-| DELETE | `/v1/accounts/{employeeId}/terminate` | Final deletion with retained audit; JSON body contains terminatedAt |
+| POST | `/v1/userProfile` | Create ENABLED user profile with initial approved roles |
+| PUT | `/v1/userProfile/{employeeId}` | Replace complete mutable employee profile |
+| POST | `/v1/userProfile/{employeeId}/roles` | Add a JSON array of approved roles |
+| DELETE | `/v1/userProfile/{employeeId}/roles` | Remove roles by their entitlement IDs |
+| PUT | `/v1/userProfile/{employeeId}/status` | Enable/disable; retain profile and roles |
+| DELETE | `/v1/userProfile/{employeeId}` | Final deletion with retained audit; JSON body contains terminatedAt |
 | GET | `/v1/audit-events` | Pharos internal audit history only |
 
 The [Confluence handoff](docs/ipass-handoff/README.md) contains the current integration guide, Atlassian storage-format page and portable OpenAPI attachment.
@@ -70,14 +70,14 @@ Swagger contains the full schemas, rules and examples. Its source of truth is [t
 
 ## Behavior
 
-- iPass checks GET account first: 404 → create; 200 → the relevant update, role or status operation. Other errors do not mean the account is absent. Creation independently rejects every existing account and conflicting Okta identity.
+- iPass checks GET user profile first: 404 → create; 200 → the relevant update, role or status operation. Other errors do not mean the user profile is absent. Creation independently rejects every existing user profile and conflicting Okta identity.
 - iPass supplies full role definitions. The stable alphanumeric entitlementValue identifies a role; displayName is its readable name. No preloaded catalog is required. `roleName` and application/environment objects are not accepted.
-- Create/update require ACTIVE employment and a null terminationDate. VNDLY Contractors require a nonblank supplier. PUT profile requires every mutable field, even nullable ones, and does not accept employeeId, oktaAccountId, roles or accountStatus.
+- Create/update require ACTIVE employment and a null terminationDate. VNDLY Contractors require a nonblank supplier. PUT profile requires every mutable field, even nullable ones, and does not accept employeeId, oktaAccountId, roles or userProfileStatus.
 - Repeated add/remove/status operations return success without duplicate assignments or resetting assignedAt/statusChangedAt. Repeated creation returns 400. A successful change and its append-only audit record commit together; rejected and unchanged requests do not create change events.
 - Disable retains roles. Termination deletes the current employee and assignments. Audit snapshots remain. Rehire uses fresh creation and only newly supplied roles; old access is never restored automatically.
 - Original source times remain distinct from iPass snapshot refresh and Pharos processing time. Unknown source times stay null. Pharos normalizes instants to UTC with PostgreSQL microsecond precision.
-- `GET /v1/accounts?roleDisplayName=KYC_ANALYST_QA` filters by exact, case-sensitive role display name. Matching accounts appear once, with their full profiles and all assigned roles; disabled accounts are included. No matches returns an empty page. Omit the filter to list all accounts.
-- List accounts/roles use page=0, size=100 (maximum 500), hasNext and stable ID sorting. Account reads contain current assignments only. Audit is newest-first and can be filtered by employeeId, including deleted accounts and earlier lifecycles.
+- `GET /v1/userProfile?roleDisplayName=KYC_ANALYST_QA` filters by exact, case-sensitive role display name. Matching user profiles appear once with all assigned roles; disabled user profiles are included. No matches returns an empty page. Omit the filter to list all user profiles.
+- List user profiles/roles use page=0, size=100 (maximum 500), hasNext and a consistent sort order. User profile reads contain current assignments only. Audit is newest-first and can be filtered by employeeId, including deleted user profiles and earlier lifecycles.
 
 ## Code and data
 

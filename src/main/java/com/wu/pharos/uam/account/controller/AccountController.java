@@ -7,7 +7,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/v1/accounts")
+@RequestMapping("/v1/userProfile")
 public class AccountController {
   private final AccountService service;
 
@@ -34,24 +34,23 @@ public class AccountController {
     return service.create(body);
   }
 
-  @PutMapping("/{employeeId}/profile")
+  @PutMapping("/{employeeId}")
   public AccountResult update(@PathVariable String employeeId, @Valid @RequestBody UpdateAccountRequest body) {
     RequestParameters.employeeId(employeeId);
     return service.update(employeeId, body);
   }
 
   @PostMapping("/{employeeId}/roles")
-  public RoleResult addRole(@PathVariable String employeeId, @Valid @RequestBody RoleRequest body) {
+  public RoleResult addRoles(@PathVariable String employeeId, @Valid @RequestBody AddRolesRequest body) {
     RequestParameters.employeeId(employeeId);
-    return service.addRole(employeeId, body);
+    return service.addRoles(employeeId, body.roles());
   }
 
-  @DeleteMapping("/{employeeId}/roles/{entitlementValue}")
-  public RoleResult removeRole(@PathVariable String employeeId, @PathVariable String entitlementValue,
-      @Valid @RequestBody RemoveRoleRequest body) {
+  @DeleteMapping("/{employeeId}/roles")
+  public RoleResult removeRoles(@PathVariable String employeeId, @Valid @RequestBody RemoveRoleRequest body) {
     RequestParameters.employeeId(employeeId);
-    RequestParameters.entitlementValue(entitlementValue);
-    return service.removeRole(employeeId, entitlementValue, body);
+    body.entitlementValues().forEach(RequestParameters::entitlementValue);
+    return service.removeRoles(employeeId, body);
   }
 
   @PutMapping("/{employeeId}/status")
@@ -60,7 +59,7 @@ public class AccountController {
     return service.status(employeeId, body);
   }
 
-  @DeleteMapping("/{employeeId}/terminate")
+  @DeleteMapping("/{employeeId}")
   public TerminateResult terminate(@PathVariable String employeeId, @Valid @RequestBody TerminateRequest body) {
     RequestParameters.employeeId(employeeId);
     return service.terminate(employeeId, body);

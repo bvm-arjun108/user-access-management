@@ -128,17 +128,18 @@ class AccountServiceTest {
     when(employees.findAllBy(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(employee), PageRequest.of(0, 1), true));
     snapshots(List.of(kyc()));
     var page = service.list(0, 1, null);
-    assertThat(page.accounts()).hasSize(1);
-    assertThat(page.accounts().get(0).iPassRoles()).hasSize(1);
+    assertThat(page.userProfiles()).hasSize(1);
+    assertThat(page.userProfiles().get(0).iPassRoles()).hasSize(1);
     assertThat(page.hasNext()).isTrue();
-    verify(employees).findAllBy(PageRequest.of(0, 1,
-        Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId"))));
+    verify(employees)
+      .findAllBy(PageRequest.of(0, 1,
+          Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId"))));
   }
 
   @Test
   void emptyAccountPageDoesNotQueryAssignments() {
     when(employees.findAllBy(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
-    assertThat(service.list(0, 100, null).accounts()).isEmpty();
+    assertThat(service.list(0, 100, null).userProfiles()).isEmpty();
     verifyNoInteractions(assignments);
   }
 
@@ -150,9 +151,9 @@ class AccountServiceTest {
       .thenReturn(new SliceImpl<>(List.of(employee), PageRequest.of(1, 1), true));
     snapshots(List.of(kyc(), new RoleAssignmentEntity(employee, definition(secondRole()), NOW)));
     var result = service.list(1, 1, displayName);
-    assertThat(result.accounts()).hasSize(1);
-    var account = result.accounts().getFirst();
-    assertThat(account.accountStatus()).isEqualTo("DISABLED");
+    assertThat(result.userProfiles()).hasSize(1);
+    var account = result.userProfiles().getFirst();
+    assertThat(account.userProfileStatus()).isEqualTo("DISABLED");
     assertThat(account.manager()).isEqualTo(initial.manager());
     assertThat(account.iPassRoles()).extracting(AssignedRoleResponse::displayName).containsExactly(displayName, "BKYC_ANALYST_QA");
     assertThat(result.page()).isEqualTo(1);
@@ -160,8 +161,8 @@ class AccountServiceTest {
     assertThat(result.hasNext()).isTrue();
     var pageable = ArgumentCaptor.forClass(Pageable.class);
     verify(employees).findByRoleDisplayName(eq(displayName), pageable.capture());
-    assertThat(pageable.getValue().getSort()).isEqualTo(
-        Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId")));
+    assertThat(pageable.getValue().getSort())
+      .isEqualTo(Sort.by(Sort.Order.asc("firstName").ignoreCase(), Sort.Order.asc("lastName").ignoreCase(), Sort.Order.asc("employeeId")));
     verify(employees, never()).findAllBy(any(Pageable.class));
     verifyNoInteractions(roles, audit);
   }
@@ -170,7 +171,7 @@ class AccountServiceTest {
   void unmatchedRoleDisplayNameReturnsEmptyAccountsWithoutCatalogLookup() {
     when(employees.findByRoleDisplayName(eq("NO_MATCH"), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
     var result = service.list(0, 100, "NO_MATCH");
-    assertThat(result.accounts()).isEmpty();
+    assertThat(result.userProfiles()).isEmpty();
     assertThat(result.hasNext()).isFalse();
     verifyNoInteractions(assignments, roles, audit);
   }
@@ -262,16 +263,32 @@ class AccountServiceTest {
   }
 
   @Test
-  void roleAdditionKeepsOtherRolesAndDisabledStatus() {
+  void roleBatchKeepsExistingRolesAndAuditsEachAddition() {
     existing();
     employee.setAccountStatus("DISABLED");
     List<RoleAssignmentEntity> current = new ArrayList<>(List.of(kyc()));
     snapshots(current);
     persistAssignments(current);
-    service.addRole(initial.employeeId(), secondRole());
-    assertThat(current).hasSize(2);
+    var bkyc = secondRole();
+    var gsi = new RoleRequest("00ggs68n75432uvwx", "roles", "GSI_ANALYST_QA", "GSI Analyst access", true, true, false, null);
+
+    var result = service.addRoles(initial.employeeId(), List.of(gsi, bkyc));
+
+    assertThat(result.entitlementValues()).containsExactly(gsi.entitlementValue(), bkyc.entitlementValue());
+    assertThat(current)
+      .extracting(assignment -> assignment.getRole().getEntitlementValue())
+      .containsExactly(initial.iPassRoles().getFirst().entitlementValue(), bkyc.entitlementValue(), gsi.entitlementValue());
     assertThat(employee.getAccountStatus()).isEqualTo("DISABLED");
     verify(audit).record(eq(employee), eq("ROLE_ADDED"), eq(NOW), eq(NOW), any(), any());
+    verify(audit).record(eq(employee), eq("ROLE_ADDED"), isNull(), eq(NOW), any(), any());
+  }
+
+  @Test
+  void duplicateRoleInBatchIsRejectedBeforeAnyWrites() {
+    var role = secondRole();
+    assertThatThrownBy(() -> service.addRoles(initial.employeeId(), List.of(role, role)))
+      .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verifyNoInteractions(employees, roles, assignments, locks, entityManager, audit);
   }
 
   @Test
@@ -284,7 +301,7 @@ class AccountServiceTest {
     when(roles.findById(r.entitlementValue())).thenReturn(Optional.of(assignment.getRole()));
     var changed =
         new RoleRequest(r.entitlementValue(), r.entitlementType(), r.displayName(), "Updated access description", true, false, true, NOW);
-    service.addRole(initial.employeeId(), changed);
+    service.addRoles(initial.employeeId(), List.of(changed));
     assertThat(assignment.getAssignedAt()).isEqualTo(r.assignedAt());
     assertThat(assignment.getRole().getRoleDescription()).isEqualTo("Updated access description");
     verify(entityManager, never()).persist(any());
@@ -299,28 +316,49 @@ class AccountServiceTest {
     var r = initial.iPassRoles().get(0);
     when(assignments.existsById(assignment.getId())).thenReturn(true);
     when(roles.findById(r.entitlementValue())).thenReturn(Optional.of(assignment.getRole()));
-    service.addRole(initial.employeeId(), r);
+    service.addRoles(initial.employeeId(), List.of(r));
     verify(entityManager, never()).persist(any());
     verifyNoInteractions(audit);
   }
 
   @Test
-  void removalKeepsAccountAndIsRepeatSafe() {
+  void removalBatchKeepsUnlistedRolesAndIsRepeatSafe() {
     existing();
-    var assignment = kyc();
-    List<RoleAssignmentEntity> current = new ArrayList<>(List.of(assignment));
+    var kept = kyc();
+    var bkyc = new RoleAssignmentEntity(employee, definition(secondRole()), NOW);
+    var gsi = new RoleAssignmentEntity(employee,
+        definition(new RoleRequest("00ggs68n75432uvwx", "roles", "GSI_ANALYST_QA", "GSI Analyst access", true, true, false, null)), null);
+    List<RoleAssignmentEntity> current = new ArrayList<>(List.of(kept, bkyc, gsi));
     snapshots(current);
-    when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment), Optional.empty());
-    doAnswer(i -> {
-      current.remove(assignment);
+    for (var assignment : List.of(bkyc, gsi)) {
+      when(assignments.findById(assignment.getId())).thenReturn(Optional.of(assignment), Optional.empty());
+    }
+    doAnswer(call -> {
+      current.remove(call.getArgument(0));
       return null;
-    }).when(assignments).delete(assignment);
-    service.removeRole(initial.employeeId(), assignment.getId().getEntitlementValue(), new RemoveRoleRequest(null));
-    service.removeRole(initial.employeeId(), assignment.getId().getEntitlementValue(), new RemoveRoleRequest(null));
-    assertThat(current).isEmpty();
+    }).when(assignments).delete(any(RoleAssignmentEntity.class));
+    var ids = List.of(bkyc.getId().getEntitlementValue(), gsi.getId().getEntitlementValue());
+    var removedAt = NOW.minusSeconds(3600);
+    var request = new RemoveRoleRequest(ids, removedAt);
+
+    var result = service.removeRoles(initial.employeeId(), request);
+    var retry = service.removeRoles(initial.employeeId(), request);
+
+    assertThat(retry).isEqualTo(result);
+    assertThat(result.entitlementValues()).containsExactlyElementsOf(ids);
+    assertThat(current).containsExactly(kept);
     assertThat(employee.getAccountStatus()).isEqualTo("ENABLED");
-    verify(audit, times(1)).record(eq(employee), eq("ROLE_REMOVED"), isNull(), eq(NOW), any(), any());
+    verify(audit, times(2)).record(eq(employee), eq("ROLE_REMOVED"), eq(removedAt), eq(NOW), any(), any());
     verify(roles, never()).delete(any());
+  }
+
+  @Test
+  void duplicateRemovalIsRejectedBeforeAnyWrites() {
+    String id = secondRole().entitlementValue();
+    var request = new RemoveRoleRequest(List.of(id, id), null);
+    assertThatThrownBy(() -> service.removeRoles(initial.employeeId(), request))
+      .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.status()).isEqualTo(HttpStatus.BAD_REQUEST));
+    verifyNoInteractions(employees, roles, assignments, locks, entityManager, audit);
   }
 
   @Test
@@ -342,7 +380,7 @@ class AccountServiceTest {
     existing();
     employee.setAccountStatus("DISABLED");
     snapshots(List.of(kyc()));
-    assertThat(service.status(initial.employeeId(), new StatusRequest("ENABLED", null)).accountStatus()).isEqualTo("ENABLED");
+    assertThat(service.status(initial.employeeId(), new StatusRequest("ENABLED", null)).userProfileStatus()).isEqualTo("ENABLED");
     verify(audit).record(eq(employee), eq("ACCOUNT_ENABLED"), isNull(), eq(NOW), any(), any());
     verifyNoInteractions(roles);
   }
@@ -390,7 +428,7 @@ class AccountServiceTest {
   void missingAccountReturnsNotFoundInsteadOfCreatingOrRestoringIt() {
     assertThatThrownBy(() -> service.get(initial.employeeId()))
       .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.status()).isEqualTo(HttpStatus.NOT_FOUND));
-    assertThatThrownBy(() -> service.addRole(initial.employeeId(), secondRole())).isInstanceOf(ApiException.class);
+    assertThatThrownBy(() -> service.addRoles(initial.employeeId(), List.of(secondRole()))).isInstanceOf(ApiException.class);
     assertThatThrownBy(() -> service.terminate(initial.employeeId(), new TerminateRequest(null))).isInstanceOf(ApiException.class);
     verifyNoInteractions(entityManager, audit);
   }

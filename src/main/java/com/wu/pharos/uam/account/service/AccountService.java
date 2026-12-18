@@ -118,13 +118,24 @@ public class AccountService {
   }
 
   @Transactional
-  public RoleResult addRole(String employeeId, RoleRequest request) {
+  public RoleResult addRoles(String employeeId, List<RoleRequest> requests) {
+    List<String> entitlementValues = requests.stream().map(RoleRequest::entitlementValue).toList();
+    validateDistinctRoleIds(entitlementValues);
+
     locks.acquire("employee:" + employeeId);
     EmployeeEntity employee = existing(employeeId);
+    // Use the same lock order as account creation when batches share roles.
+    for (RoleRequest request : requests.stream().sorted(Comparator.comparing(RoleRequest::entitlementValue)).toList()) {
+      addRole(employee, request);
+    }
+    return new RoleResult(employeeId, entitlementValues, "SUCCESS");
+  }
+
+  private void addRole(EmployeeEntity employee, RoleRequest request) {
     // Lock the shared definition before obtaining the before snapshot.
     locks.acquire("role:" + request.entitlementValue());
     AccountResponse before = snapshot(employee);
-    var id = new AssignmentId(employeeId, request.entitlementValue());
+    var id = new AssignmentId(employee.getEmployeeId(), request.entitlementValue());
     boolean alreadyAssigned = assignments.existsById(id);
     RoleEntity definition = upsertRole(request);
     if (!alreadyAssigned) {
@@ -136,37 +147,40 @@ public class AccountService {
       audit.record(employee, alreadyAssigned ? "ROLE_UPDATED" : "ROLE_ADDED", alreadyAssigned ? null : micros(request.assignedAt()), now(),
           before, after);
     }
-    return new RoleResult(employeeId, request.entitlementValue(), "SUCCESS");
   }
 
   @Transactional
-  public RoleResult removeRole(String employeeId, String entitlementValue, RemoveRoleRequest request) {
+  public RoleResult removeRoles(String employeeId, RemoveRoleRequest request) {
+    List<String> entitlementValues = request.entitlementValues();
+    validateDistinctRoleIds(entitlementValues);
     locks.acquire("employee:" + employeeId);
     EmployeeEntity employee = existing(employeeId);
-    var id = new AssignmentId(employeeId, entitlementValue);
-    var assignment = assignments.findById(id);
-    if (assignment.isPresent()) {
-      AccountResponse before = snapshot(employee);
-      assignments.delete(assignment.get());
-      assignments.flush();
-      audit.record(employee, "ROLE_REMOVED", micros(request.removedAt()), now(), before, snapshot(employee));
+    Instant removedAt = micros(request.removedAt());
+    for (String entitlementValue : entitlementValues) {
+      var assignment = assignments.findById(new AssignmentId(employeeId, entitlementValue));
+      if (assignment.isPresent()) {
+        AccountResponse before = snapshot(employee);
+        assignments.delete(assignment.get());
+        assignments.flush();
+        audit.record(employee, "ROLE_REMOVED", removedAt, now(), before, snapshot(employee));
+      }
     }
-    return new RoleResult(employeeId, entitlementValue, "SUCCESS");
+    return new RoleResult(employeeId, List.copyOf(entitlementValues), "SUCCESS");
   }
 
   @Transactional
   public StatusResult status(String employeeId, StatusRequest request) {
     locks.acquire("employee:" + employeeId);
     EmployeeEntity employee = existing(employeeId);
-    if ("ENABLED".equals(request.accountStatus())
+    if ("ENABLED".equals(request.userProfileStatus())
         && (!"ACTIVE".equals(employee.getEmploymentStatus()) || employee.getTerminationDate() != null)) {
       throw ApiException.invalid("Cannot enable this account: ACTIVE employment and null terminationDate are required.");
     }
-    if (!employee.getAccountStatus().equals(request.accountStatus())) {
+    if (!employee.getAccountStatus().equals(request.userProfileStatus())) {
       AccountResponse before = snapshot(employee);
-      employee.setAccountStatus(request.accountStatus());
+      employee.setAccountStatus(request.userProfileStatus());
       employee.setStatusChangedAt(now());
-      audit.record(employee, "ENABLED".equals(request.accountStatus()) ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED",
+      audit.record(employee, "ENABLED".equals(request.userProfileStatus()) ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED",
           micros(request.statusEffectiveAt()), employee.getStatusChangedAt(), before, snapshot(employee));
     }
     return new StatusResult(employeeId, employee.getAccountStatus(), employee.getStatusChangedAt(), "SUCCESS");
@@ -217,6 +231,12 @@ public class AccountService {
 
   private Instant now() {
     return micros(clock.instant());
+  }
+
+  private static void validateDistinctRoleIds(List<String> entitlementValues) {
+    if (new HashSet<>(entitlementValues).size() != entitlementValues.size()) {
+      throw ApiException.invalid("Each entitlementValue must appear only once in the role array.");
+    }
   }
 
   private void validateProfile(EmployeeProfile profile) {

@@ -2,14 +2,14 @@
 
 **Contract version:** 1.0.0 · **Updated:** 17 December 2026 · **Audience:** iPass integration team and Pharos support
 
-iPass sends approved access changes and current employee details to Pharos. Pharos saves the account, approved business roles and audit history. iPass manages approvals and Okta application-group membership; these APIs do not call Okta.
+iPass sends approved access changes and current employee details to Pharos. Pharos saves the user profile, approved business roles and audit history. iPass manages approvals and Okta application-group membership; these APIs do not call Okta.
 
 ## 1. Base URL
 
 Pharos will provide the HTTPS base URL for each shared deployment. Use it without a trailing slash, followed by the API path:
 
 ```none
-<PHAROS_BASE_URL>/v1/accounts
+<PHAROS_BASE_URL>/v1/userProfile
 ```
 
 In Postman, set the collection variable `baseUrl`. The distributed collection initially points to the developer-local server; replace that value before connecting from iPass.
@@ -51,18 +51,18 @@ Reuse account aggregation with `size=1`; no separate test-connection API is requ
 
 ```bash
 curl --request GET \
-  --url '<PHAROS_BASE_URL>/v1/accounts?page=0&size=1' \
+  --url '<PHAROS_BASE_URL>/v1/userProfile?page=0&size=1' \
   --header 'Accept: application/json' \
   --header 'x-api-key: <API_KEY_FOR_TARGET_ENVIRONMENT>' \
   --header 'Authorization: Bearer <ACCESS_TOKEN>'
 ```
 
-Expect `200`, a JSON account page and an `X-Correlation-ID` response header; an empty accounts array is valid. Direct local calls omit both credentials. Gateway `401`/`403` responses may have a gateway-specific body/request ID and never appear in Pharos logs; check API Gateway/Lambda logs for rejected requests.
+Expect `200`, a JSON user profile page and an `X-Correlation-ID` response header; an empty user profiles array is valid. Direct local calls omit both credentials. Gateway `401`/`403` responses may have a gateway-specific body/request ID and never appear in Pharos logs; check API Gateway/Lambda logs for rejected requests.
 
 ## Access flow
 
 - PharosUser requests a role such as `KYC_ANALYST_QA` in iPass. No separate login request is required.
-- After approval, iPass checks GET account: `404` → create with initial approved roles; `200` → update the existing account. Other errors do not mean absence.
+- After approval, iPass checks GET user profile: `404` → create with initial approved roles; `200` → update the existing user profile. Other errors do not mean absence.
 - iPass also manages the Okta application-access group: the tile remains while at least one qualifying Pharos role remains; after the last qualifying role is removed, iPass removes that membership.
 - Okta signs the user in. Pharos enforces the saved business-role access and manages its granular permissions.
 
@@ -74,36 +74,36 @@ Use the agreed shared HTTPS base URL for integration. It is **not yet supplied**
 
 | Method | Path | Use |
 | --- | --- | --- |
-| GET | `/v1/accounts` | Daily account aggregation; optionally filter by role display name. |
-| GET | `/v1/accounts/{employeeId}` | Check existence and read one complete account. |
+| GET | `/v1/userProfile` | Daily account aggregation; optionally filter by role display name. |
+| GET | `/v1/userProfile/{employeeId}` | Check existence and read one complete user profile. |
 | GET | `/v1/roles` | Aggregate role definitions already known to Pharos. |
-| POST | `/v1/accounts` | Create an ENABLED account with initial approved roles. |
-| PUT | `/v1/accounts/{employeeId}/profile` | Replace the complete mutable employee profile. |
-| POST | `/v1/accounts/{employeeId}/roles` | Add one complete approved role. |
-| DELETE | `/v1/accounts/{employeeId}/roles/{entitlementValue}` | Remove one assignment; body contains `removedAt`. |
-| PUT | `/v1/accounts/{employeeId}/status` | Enable or disable; body contains `accountStatus` and `statusEffectiveAt`. |
-| DELETE | `/v1/accounts/{employeeId}/terminate` | Final deletion; body contains `terminatedAt`. |
+| POST | `/v1/userProfile` | Create an ENABLED user profile with initial approved roles. |
+| PUT | `/v1/userProfile/{employeeId}` | Replace the complete mutable employee profile. |
+| POST | `/v1/userProfile/{employeeId}/roles` | Add an array of approved roles. |
+| DELETE | `/v1/userProfile/{employeeId}/roles` | Remove roles using `entitlementValues` and a shared `removedAt`. |
+| PUT | `/v1/userProfile/{employeeId}/status` | Enable or disable; body contains `userProfileStatus` and `statusEffectiveAt`. |
+| DELETE | `/v1/userProfile/{employeeId}` | Final deletion; body contains `terminatedAt`. |
 
 **Pharos internal demonstration only:** `GET /v1/audit-events?employeeId=WU100482&page=0&size=100`. It shows retained before/after evidence, including after termination. It is not an iPass connector operation and must be restricted by the internal gateway and network policy; it is not an external iPass route.
 
-## Reading accounts and roles
+## Reading user profiles and roles
 
-- Use `page=0&size=100` (maximum `500`); continue while `hasNext=true`. Accounts sort by first name, last name, then `employeeId`. Roles sort by `entitlementValue`.
-- Account lists use `accounts`; the catalog uses `roles`. Account reads include complete profiles and all current role details. ENABLED and DISABLED accounts are included; deleted accounts are excluded.
-- `GET /v1/accounts?roleDisplayName=KYC_ANALYST_QA&page=0&size=100` matches the exact name and case, without trimming or wildcards. If multiple role IDs share the name, each matching account appears once with all its roles.
-- No matches, including an unknown role display name, returns `200` with `accounts: []`. A supplied blank filter or a value longer than 200 characters returns `400`.
-- Role aggregation includes known unused and non-requestable roles; it does not discover the full iPass catalog. Connection testing can reuse the account list with `size=1`.
+- Use `page=0&size=100` (maximum `500`); continue while `hasNext=true`. User profiles sort by first name, last name, then `employeeId`. Roles sort by `entitlementValue`.
+- User profile lists use `userProfiles`; the catalog uses `roles`. User profile reads include complete profiles and all current role details. ENABLED and DISABLED user profiles are included; deleted user profiles are excluded.
+- `GET /v1/userProfile?roleDisplayName=KYC_ANALYST_QA&page=0&size=100` matches the exact name and case, without trimming or wildcards. If multiple role IDs share the name, each matching user profile appears once with all its roles.
+- No matches, including an unknown role display name, returns `200` with `userProfiles: []`. A supplied blank filter or a value longer than 200 characters returns `400`.
+- Role aggregation includes known unused and non-requestable roles; it does not discover the full iPass catalog. Connection testing can reuse the user profile list with `size=1`.
 
 ## Six common flows
 
 | Flow | iPass sends | Result in Pharos |
 | --- | --- | --- |
-| 1. New employee or contractor | Create with complete profile and initial approved roles after GET returns 404. | ENABLED account, roles and audit saved together. Existing accounts are rejected. |
-| 2. Additional access | Add one complete approved role after confirming the account exists. | BKYC is added alongside KYC; other roles and account status stay unchanged. |
+| 1. New employee or contractor | Create with complete profile and initial approved roles after GET returns 404. | ENABLED user profile, roles and audit saved together. Existing user profiles are rejected. |
+| 2. Additional access | Send an array of approved roles after confirming the user profile exists. | BKYC is added alongside KYC; other roles and access status stay unchanged. |
 | 3. Profile change | Send the complete mutable profile, including unchanged fields. | Replace profile details; retain identity, status and roles. |
-| 4. Temporary disable / renewal | Set status to DISABLED, later ENABLED while the account still exists. | Disable blocks access and retains roles. Enable requires ACTIVE employment and null terminationDate. Update the full profile first only if changed. |
-| 5. Remove one role | Remove the specified entitlementValue; body: `{"removedAt":null}` or its known original time. | Other roles remain. Removing the final role leaves an account with no business-role access. |
-| 6. Terminate / return later (rehired) | Final deletion with `{"terminatedAt":null}` or the original time. A later return uses fresh creation. | Delete account/assignments, retain audit. Rehire receives only newly supplied approved roles. |
+| 4. Temporary disable / renewal | Set status to DISABLED, later ENABLED while the user profile still exists. | Disable blocks access and retains roles. Enable requires ACTIVE employment and null terminationDate. Update the full profile first only if changed. |
+| 5. Remove roles | Send the role IDs and a shared effective timestamp. `{"entitlementValues":["00gbk47m98621pqrs","00ggs68n75432uvwx"],"removedAt":null}`. | Other roles remain. Removing the final role leaves a user profile with no business-role access. |
+| 6. Terminate / return later (rehired) | Final deletion with `{"terminatedAt":null}` or the original time. A later return uses fresh creation. | Delete user profile/assignments, retain audit. Rehire receives only newly supplied approved roles. |
 
 iPass owns the agreed day-1 disable/day-15 deletion timing. Pharos applies instructions when received; it does not run a grace-period timer.
 
@@ -111,9 +111,9 @@ iPass owns the agreed day-1 disable/day-15 deletion timing. Pharos applies instr
 
 - **Identity:** Owner ID is the employee ID. Each employee has one Okta account per environment; IDs may differ across environments. Send IDs as strings and select the correct deployment. An Okta ID cannot belong to another employee in that deployment. Initial role IDs must not repeat.
 - **Employee data:** Create/update require `employmentStatus=ACTIVE`, `terminationDate=null` and a complete profile. VNDLY Contractors require nonblank `supplier`.
-- **Profile update:** replacement, not partial update. Include every schema field and complete `manager`/`jobDetails` objects. Exclude `employeeId`, `oktaAccountId`, `iPassRoles` and `accountStatus` from the body.
-- **Role data:** Create takes a full `iPassRoles` array; Add takes one full role. Include the definition shown below and original `assignedAt` when known. Roles need not exist in Pharos beforehand.
-- **Role identity:** `entitlementValue` is the opaque alphanumeric ID; `displayName` is its readable name. Remove by ID; filter accounts by name. Requestability flags are metadata, not assignment status.
+- **Profile update:** replacement, not partial update. Include every schema field and complete `manager`/`jobDetails` objects. Exclude `employeeId`, `oktaAccountId`, `iPassRoles` and `userProfileStatus` from the body.
+- **Role data:** Create includes the initial roles in `iPassRoles`. Add roles takes a top-level JSON array of complete roles. Include the definition shown below and original `assignedAt` when known. Roles need not exist in Pharos beforehand.
+- **Role identity:** `entitlementValue` is the opaque alphanumeric ID; `displayName` is its readable name. Remove by ID; filter user profiles by name. Requestability flags are metadata, not assignment status.
 - **JSON types:** native booleans and JSON null where allowed; no `"TRUE"`, `"NULL"` or blank placeholders. Do not fabricate missing data.
 - **Environment:** there is no environment field in the API. Pharos does not infer it from sample display names. Example role names are illustrative; send the actual agreed iPass values.
 
@@ -179,7 +179,7 @@ Complete contractor, profile-update and role examples are available in the embed
 | `employeeUpdatedAt` | Employee details last changed in Workday/VNDLY. Example: 8 AM UTC → `2026-12-11T08:00:00Z`. Nullable when unavailable. |
 | `employeeLastSyncedAt` | iPass fetched that employee profile. Example: 2 PM UTC → `2026-12-11T14:00:00Z`. Required on create/profile update. |
 | `assignedAt`, `removedAt`, `statusEffectiveAt`, `terminatedAt` | Original source assignment/removal/status/termination times, when known. These are not batch-processing times. |
-| `statusChangedAt` | Pharos-generated time when the account status actually changed; returned by status and account-read APIs. |
+| `statusChangedAt` | Pharos-generated time when the access status actually changed; returned by status and user profile read endpoints. |
 | `processedAt` | Pharos-generated processing time retained in audit; also returned by termination. |
 
 Send date-times with a timezone (`Z` or a numeric offset); Pharos stores the instant in UTC. Date-only employment fields use `YYYY-MM-DD`. Timestamps belong in JSON bodies. A contractor’s planned contract end date is not an actual termination timestamp.
@@ -191,10 +191,10 @@ Send date-times with a timezone (`Z` or a numeric offset); Pharos stores the ins
 | 200 | Operation succeeded, including an empty list. |
 | 400 | Invalid input, duplicate creation/initial role IDs, conflicting identity or an ineligible enable. |
 | 401 / 403 | Gateway/Lambda rejection: missing/invalid credentials or denied access. Response shape and request IDs are gateway-owned. |
-| 404 | No current account for the requested employee. Account list/filter misses return an empty page instead. |
+| 404 | No current user profile for the requested employee. User profile list/filter misses return an empty page instead. |
 | 500 | Unexpected processing/storage failure. Report the returned correlation ID to Pharos support. |
 
-- Lost Create response: check GET account before retrying. Existing accounts are rejected even for an identical payload.
+- Lost Create response: check GET user profile before retrying. Existing user profiles are rejected even for an identical payload.
 - Repeated Add does not duplicate access/reset assignedAt; metadata is refreshed. Repeated Remove/status changes are safe when unchanged. Repeated termination succeeds if a prior termination record exists.
 - Order requests per employee; stop old retries before rehire. Source timestamps are evidence, not sequencing keys.
 - Changes and before/after audit commit together. Rejected/unchanged requests create no successful-change audit. `X-Correlation-ID` links responses, logs and audit for requests reaching Pharos. iPass retains approval evidence. Caller attribution is unattributed unless a server-established principal is available; credentials and arbitrary identity headers are not treated as identity.
@@ -220,7 +220,7 @@ Prepared, not published. For native page macros, use `confluence-page.storage.xh
 - Create the page and attach `pharos-ipass.openapi.yaml`, `Pharos-UAM.postman_collection.json` and `sample-data-questions.md`. Attach the ER image/draw.io if including the reference links.
 - Replace the OpenAPI attachment’s `servers[0].url` placeholder with the agreed shared HTTPS base URL and the audit operation’s server placeholder with the restricted internal URL. The repository’s canonical local Swagger spec keeps its relative server so it works on the active application port.
 - Insert the approved Cloud OpenAPI viewer at the marked section, selecting the attachment. Require OpenAPI 3.1, schema expansion and examples. Browsing needs no backend; live requests need a reachable gateway, both credentials and the browser-origin access configuration required by your viewer.
-- Verify Create account expands manager, jobDetails and full iPassRoles; verify the account-list roleDisplayName parameter and the separate internal audit operation. Confirm there are no localhost/relative API targets or real API keys in the published attachment.
+- Verify Create user profile expands manager, jobDetails and full iPassRoles; verify the user profile list roleDisplayName parameter and the separate internal audit operation. Confirm there are no localhost/relative API targets or real API keys in the published attachment.
 - Configure the viewer and shared URL before publication. No third-party macro installation is assumed by the storage file.
 
 Confluence setup references: [Atlassian page API](https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/), [Atlassian macro guidance](https://support.atlassian.com/confluence-cloud/docs/what-are-macros/), and an [OpenAPI viewer supporting attachments, OpenAPI 3.1 and optional live requests](https://marketplace.atlassian.com/apps/2956960728/openapi-viewer-for-confluence). Use the viewer approved for your organization.

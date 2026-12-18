@@ -154,12 +154,12 @@ class ImportIpassDataTest(unittest.TestCase):
                                       (200, {"employeeId": self.row["Owner ID"], "status": "SUCCESS"}, "create-id")]
         importer.apply_plan(payloads, report, client)
         self.assertEqual(report["results"][0]["result"], "created")
-        self.assertEqual(client.request.call_args.args, ("POST", "/v1/accounts", payloads[0]))
+        self.assertEqual(client.request.call_args.args, ("POST", "/v1/userProfile", payloads[0]))
 
     def test_existing_accounts_are_not_overwritten_or_reenabled(self):
         payloads, report = self.plan()
         client = Mock()
-        client.request.return_value = (200, {"oktaAccountId": self.row["Account"], "accountStatus": "DISABLED"}, "read-id")
+        client.request.return_value = (200, {"oktaAccountId": self.row["Account"], "userProfileStatus": "DISABLED"}, "read-id")
         importer.apply_plan(payloads, report, client)
         self.assertEqual(report["results"][0]["result"], "existing")
         self.assertEqual(client.request.call_count, 1)

@@ -12,6 +12,7 @@ import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import tools.jackson.databind.*;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class AuditService {
@@ -54,6 +55,17 @@ public class AuditService {
   }
 
   private JsonNode snapshot(String value) {
-    return value == null ? null : mapper.readTree(value);
+    if (value == null) {
+      return null;
+    }
+    JsonNode snapshot = mapper.readTree(value);
+    // Present old snapshots with the current API field name without rewriting stored history.
+    if (snapshot instanceof ObjectNode object) {
+      JsonNode legacyStatus = object.remove("accountStatus");
+      if (legacyStatus != null && !object.has("userProfileStatus")) {
+        object.set("userProfileStatus", legacyStatus);
+      }
+    }
+    return snapshot;
   }
 }

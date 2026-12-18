@@ -1,10 +1,12 @@
-{
-  "entitlementValue": "00gbk47m98621pqrs",
-  "entitlementType": "roles",
-  "displayName": "BKYC_ANALYST_QA",
-  "roleDescription": "BKYC Analyst access in Pharos QA",
-  "isPharosGroup": true,
-  "isAvailableForRequest": true,
-  "isPrivileged": false,
-  "assignedAt": "2026-12-12T15:00:00Z"
-}
+[
+  {
+    "entitlementValue": "00gbk47m98621pqrs",
+    "entitlementType": "roles",
+    "displayName": "BKYC_ANALYST_QA",
+    "roleDescription": "BKYC Analyst access in Pharos QA",
+    "isPharosGroup": true,
+    "isAvailableForRequest": true,
+    "isPrivileged": false,
+    "assignedAt": "2026-12-12T15:00:00Z"
+  }
+]

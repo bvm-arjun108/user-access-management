@@ -62,8 +62,8 @@ class RequestValidationTest {
   @Test
   void identityAndAccessFieldsCannotBeIncludedInProfileReplacement() {
     initial.remove(List.of("employeeId", "oktaAccountId", "iPassRoles"));
-    initial.put("accountStatus", "ENABLED");
-    assertThatThrownBy(() -> json.treeToValue(initial, UpdateAccountRequest.class)).hasMessageContaining("accountStatus");
+    initial.put("userProfileStatus", "ENABLED");
+    assertThatThrownBy(() -> json.treeToValue(initial, UpdateAccountRequest.class)).hasMessageContaining("userProfileStatus");
   }
 
   @Test

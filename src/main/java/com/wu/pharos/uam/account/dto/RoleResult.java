@@ -1,5 +1,5 @@
 package com.wu.pharos.uam.account.dto;
 
-import jakarta.validation.constraints.*;
+import java.util.List;
 
-public record RoleResult(String employeeId, String entitlementValue, String status) {}
+public record RoleResult(String employeeId, List<String> entitlementValues, String status) {}

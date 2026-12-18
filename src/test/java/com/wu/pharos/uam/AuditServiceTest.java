@@ -66,6 +66,7 @@ class AuditServiceTest {
     assertThat(saved.getPerformedBy()).isEqualTo(callerKnown ? "ipass-service" : "unattributed");
     assertThat(saved.getEffectiveAt()).isNull();
     assertThat(saved.getAfterSnapshot()).isNull();
+    assertThat(json.readTree(saved.getBeforeSnapshot()).get("userProfileStatus").asString()).isEqualTo("DISABLED");
     assertThat(json.readTree(saved.getBeforeSnapshot()).get("city").asString()).isEqualTo(request.city());
     assertThat(saved.getCorrelationId().toString()).isEqualTo(MDC.get(CorrelationIdFilter.MDC_KEY));
   }
@@ -78,7 +79,7 @@ class AuditServiceTest {
     older.setEmployeeId("WU100482");
     older.setAction("ACCOUNT_TERMINATED");
     older.setProcessedAt(Instant.parse("2026-12-15T12:00:00Z"));
-    older.setBeforeSnapshot("{\"employeeId\":\"WU100482\"}");
+    older.setBeforeSnapshot("{\"employeeId\":\"WU100482\",\"accountStatus\":\"DISABLED\"}");
     var newer = new AuditEventEntity();
     newer.setEventId(UUID.randomUUID());
     newer.setAccountLifecycleId(UUID.randomUUID());
@@ -89,9 +90,13 @@ class AuditServiceTest {
     when(repository.findByEmployeeId(eq("WU100482"), any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(newer, older)));
     var page = service.list("WU100482", 0, 100);
     assertThat(page.auditEvents()).hasSize(2);
-    assertThat(page.auditEvents().get(0).accountLifecycleId()).isNotEqualTo(page.auditEvents().get(1).accountLifecycleId());
+    assertThat(page.auditEvents().get(0).userProfileLifecycleId()).isEqualTo(newer.getAccountLifecycleId());
+    assertThat(page.auditEvents().get(1).userProfileLifecycleId()).isEqualTo(older.getAccountLifecycleId());
     assertThat(page.auditEvents().get(0).before()).isNull();
     assertThat(page.auditEvents().get(1).after()).isNull();
+    assertThat(page.auditEvents().get(1).before().get("userProfileStatus").asString()).isEqualTo("DISABLED");
+    assertThat(page.auditEvents().get(1).before().has("accountStatus")).isFalse();
+    assertThat(older.getBeforeSnapshot()).contains("accountStatus");
   }
 
   @Test

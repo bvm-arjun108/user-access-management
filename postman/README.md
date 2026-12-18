@@ -15,6 +15,6 @@ The Lambda authorizer validates the access token and route permissions; API Gate
 
 For the internal audit demonstration, set `auditBaseUrl`, `auditApiKey` and `auditAccessToken` to the restricted internal gateway and an authorized internal caller’s credentials. The audit route must not be published through the external iPass gateway. These variables configure the Postman client only; they are not Spring settings.
 
-Suggested lifecycle: Get account → Create if 404 → Add BKYC role → Filter accounts → Update profile → Disable → Enable → Remove BKYC role → Terminate → Read internal audit. Creation rejects existing accounts. Profile updates replace the complete mutable profile. Termination retains audit snapshots. Caller attribution is unavailable without a server-established principal and is then recorded as unattributed.
+Suggested lifecycle: Get user profile → Create if 404 → Add BKYC role → Filter user profiles → Update profile → Disable → Enable → Remove BKYC role → Terminate → Read internal audit. Creation rejects existing user profiles. Profile updates replace the complete mutable profile. Termination retains audit snapshots. Caller attribution is unavailable without a server-established principal and is then recorded as unattributed.
 
 Gateway 401/403 responses can have gateway-defined bodies and identifiers. The collection does not assume those are Pharos ApiError responses or carry X-Correlation-ID. See the [Confluence handoff](../docs/ipass-handoff/README.md) for connection details and the [six payload examples](../docs/scenarios.md).
