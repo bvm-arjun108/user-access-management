@@ -1,0 +1,10 @@
+Subject: Pharos API review and open questions
+
+Hi team,
+
+Could you review the API definitions and open questions on the Pharos–iPass Confluence page? Please let us know whether the endpoints and payloads fit your integration flow, and share your answers to the open questions on the page.
+
+We’ve kept the operations separate for this review so we can discuss each one. If combining any endpoints or changing a payload would make the integration easier on your side, please suggest what would work better. We’re open to adjusting the design based on your feedback.
+
+Thanks,
+Arjun
